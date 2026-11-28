@@ -20,6 +20,7 @@ export const sessions = {
       "roles.view",
       "roles.manage",
       "permissions.view",
+      "products.view",
       "reports.view",
     ],
   },

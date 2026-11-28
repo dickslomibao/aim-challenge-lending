@@ -1,4 +1,4 @@
-# Data model: users, roles and permissions
+# Data model: users, roles, permissions and products
 
 Roles and permissions are **data**. The API checks permission keys
 (`@RequirePermission('users.manage')`), never role names. The five roles are seeded templates;
@@ -109,6 +109,7 @@ Every seeded user's password is `DEFAULT_USER_PASSWORD` (`12345678` in the demo)
 | `roles.view` | view | View roles | | | | | ✓ |
 | `roles.manage` | manage | Manage roles (role editor, later) | | | | | ✓ |
 | `permissions.view` | view | View permissions | | | | | ✓ |
+| `products.view` | view | View products | | | | | ✓ |
 | `reports.view` | view | View reports | | ✓ | | | ✓ |
 
 Role keys: `loanOfficer`, `approver`, `opsMaker`, `opsChecker`, `tenantAdmin`.
@@ -139,6 +140,64 @@ opsChecker, tenantAdmin.
 Raising Rina's limit closes the old row instead of overwriting it. The users list shows only the
 current row.
 
+## Products
+
+Source of truth: `packages/base/src/migrations/1764400000000-create-products.ts` and
+`packages/base/src/products/entities.ts`. Core products are not a table: they come from the core
+banking product catalogue through the `CoreProductCatalog` port (`packages/contracts`, simulated
+in `apps/api/src/adapters`); lending stores only the core code (PRD principle P2).
+
+```mermaid
+erDiagram
+  TENANTS ||--o{ PRODUCTS : "offers"
+  PRODUCTS ||--o{ PRODUCT_VERSIONS : "has versions"
+  PRODUCT_VERSIONS ||--o{ PRODUCT_RATES : "prices by grade"
+  USERS ||--o{ PRODUCT_VERSIONS : "publishes"
+
+  PRODUCTS {
+    uuid id PK
+    uuid tenant_id FK
+    text code "unique per tenant, e.g. PL"
+    text name
+    text core_product_code "e.g. CORE-PL-01"
+    timestamptz created_at
+  }
+  PRODUCT_VERSIONS {
+    uuid id PK
+    uuid product_id FK
+    int version "unique per product"
+    text status "draft | published | superseded"
+    numeric min_amount "15,2"
+    numeric max_amount "15,2"
+    int min_tenor_months
+    int max_tenor_months
+    text_array channels
+    boolean secured "false in the MVP"
+    timestamptz effective_from
+    uuid published_by FK
+  }
+  PRODUCT_RATES {
+    uuid product_version_id PK, FK
+    char risk_grade PK "A to E"
+    numeric monthly_add_on_rate "5,2 percent per month"
+  }
+```
+
+| Table | Purpose | Rules (enforced) |
+|---|---|---|
+| `products` | A product's identity. | `UNIQUE (tenant_id, code)`; code is 2 to 6 capital letters. |
+| `product_versions` | The terms; a change creates a new row, so applications can point at the exact terms they were checked against (LND-PC-005, PC-006). | `UNIQUE (product_id, version)`; `min_amount <= max_amount`; `min_tenor_months <= max_tenor_months`; at least one channel; at most one `published` row per product (partial unique index `product_versions_one_published`). |
+| `product_rates` | Monthly add-on interest rate per risk grade (LND-PC-002, minimal). Interest = principal × rate × months; the core makes the schedule. | One row per version and grade A–E; rate above 0 and below 100. |
+
+Seed (`packages/base/src/products/seed.ts`, after the access seed, idempotent): the MVP's one
+product, `PL` · Personal loan · `CORE-PL-01`, version 6 published on 2026-11-01 by Leo Santiago:
+₱20,000.00 to ₱500,000.00, 6 to 36 months, mobile, web and branch, unsecured, rates A 1.20 ·
+B 1.40 · C 1.60 · D 1.80 · E 2.00 percent per month. Fixed IDs: product
+`30000000-0000-4000-8000-000000000001`, version `31000000-0000-4000-8000-000000000001`.
+
+Later: other products, product editing, and secured lending (`collateral_types`,
+`insurance_types` and their link tables, `max_ltv_percent`).
+
 ## How the API uses it
 
 | Rule | Where |
@@ -148,6 +207,7 @@ current row.
 | A user needs an authority limit (₱1 to ₱10,000,000) if and only if their role grants `application.approve`. | `AccessService.checkLimit` |
 | You cannot deactivate yourself (409 `self_deactivation`); the last active holder of `users.manage` keeps it (409 `last_admin`). | `AccessService.update` |
 | Duplicate email in any letter case → 409 `email_taken`. | `users_tenant_email_unique` + `AccessService.saveUnique` |
+| `GET /products` and `GET /products/:code` need `products.view` and return only the caller's bank's published versions; a core catalogue outage returns the product with no core name and `coreAvailable: false`. | `ProductsService` |
 | Changes to users are saved one at a time per bank, so two admins saving at the same moment can't leave the bank without an admin or give someone two current limits. | `AccessService.lockTenant` (PostgreSQL advisory lock, released when the save ends) |
 
 ## Later (not in the MVP)

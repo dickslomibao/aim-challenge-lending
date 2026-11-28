@@ -242,7 +242,32 @@ describe('Access API (e2e)', () => {
           ?.permissions,
       ).toContain('application.approve');
       const catalog = await http().get('/permissions').set(as(leo)).expect(200);
-      expect(catalog.body).toHaveLength(12);
+      expect(
+        (catalog.body as { key: string }[]).map((p) => p.key).sort(),
+      ).toEqual([
+        'application.approve',
+        'application.create',
+        'booking.check',
+        'booking.create',
+        'permissions.view',
+        'products.view',
+        'referral.review',
+        'reports.view',
+        'roles.manage',
+        'roles.view',
+        'terms.recommend',
+        'users.manage',
+        'users.view',
+      ]);
+      // Grouped by area in a fixed order: applications, booking, products, access, reports.
+      const areas = (catalog.body as { area: string }[]).map((p) => p.area);
+      expect([...new Set(areas)]).toEqual([
+        'applications',
+        'booking',
+        'products',
+        'access',
+        'reports',
+      ]);
     });
   });
 

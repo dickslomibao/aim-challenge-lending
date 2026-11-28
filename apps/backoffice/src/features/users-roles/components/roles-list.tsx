@@ -6,7 +6,7 @@ import { Badge } from "@whitebank/ui/components/badge";
 
 import type { RoleSummary } from "../filter";
 import { permissionMessageId, type Permission } from "../types";
-import { usePeso } from "./format";
+import { usePeso } from "@/lib/money/format";
 import { PermissionLevelBadge } from "./permission-level-badge";
 
 /** Read-only overview: one card per role, listing its permissions with their level. */

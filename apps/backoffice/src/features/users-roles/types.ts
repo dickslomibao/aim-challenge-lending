@@ -38,11 +38,18 @@ export const permissionKeys = [
   "roles.view",
   "roles.manage",
   "permissions.view",
+  "products.view",
   "reports.view",
 ] as const;
 export type PermissionKey = (typeof permissionKeys)[number];
 
-export const permissionAreas = ["applications", "booking", "access", "reports"] as const;
+export const permissionAreas = [
+  "applications",
+  "booking",
+  "products",
+  "access",
+  "reports",
+] as const;
 export type PermissionArea = (typeof permissionAreas)[number];
 export type PermissionLevel = "view" | "manage";
 

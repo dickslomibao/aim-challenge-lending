@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AccessModule } from '@whitebank/base';
+import { AccessModule, ProductsModule } from '@whitebank/base';
 
+import { SimulatedServicesModule } from './adapters/simulated-services.module';
 import { AppController } from './app.controller';
 import { databaseOptions } from './database';
 
@@ -11,7 +12,9 @@ import { databaseOptions } from './database';
     // Loads apps/api/.env (see .env.example) into process.env for the whole app.
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({ useFactory: () => databaseOptions() }),
+    SimulatedServicesModule,
     AccessModule,
+    ProductsModule,
   ],
   controllers: [AppController],
 })

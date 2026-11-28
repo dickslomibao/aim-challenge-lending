@@ -17,6 +17,7 @@
     "lint": "eslint \"src/**/*.ts\""
   },
   "dependencies": {
+    "@whitebank/contracts": "workspace:*",
     "@whitebank/core": "workspace:*"
   },
   "devDependencies": {

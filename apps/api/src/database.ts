@@ -1,4 +1,4 @@
-import { accessEntities, migrations } from '@whitebank/base';
+import { accessEntities, migrations, productEntities } from '@whitebank/base';
 import type { DataSourceOptions } from 'typeorm';
 
 /** One place for DB options: used by the Nest app, the migration CLI and e2e tests. */
@@ -10,7 +10,7 @@ export function databaseOptions(
   return {
     type: 'postgres',
     url,
-    entities: accessEntities,
+    entities: [...accessEntities, ...productEntities],
     migrations,
     synchronize: false, // schema changes only through migrations
   };

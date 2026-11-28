@@ -187,6 +187,10 @@
         "title": "View permissions",
         "description": "See this permission catalog."
       },
+      "products_view": {
+        "title": "View products",
+        "description": "See loan products, their terms and interest rates."
+      },
       "reports_view": {
         "title": "View reports",
         "description": "See reports and dashboards."
@@ -195,6 +199,7 @@
     "permissionAreas": {
       "applications": "Applications",
       "booking": "Booking",
+      "products": "Products",
       "access": "Access",
       "reports": "Reports"
     },
@@ -252,5 +257,67 @@
     },
     "descriptionEmail": "Enter your work email and password to continue.",
     "email": "Work email"
+  },
+  "products": {
+    "title": "Products",
+    "description": "Loan products the bank offers, each built on a core banking product.",
+    "columns": {
+      "product": "Product",
+      "core": "Core product",
+      "amount": "Amount",
+      "tenor": "Tenor",
+      "channels": "Channels",
+      "status": "Status"
+    },
+    "amountRange": "{min} – {max}",
+    "tenorRange": "{min}–{max} months",
+    "secured": "Secured",
+    "unsecured": "Unsecured",
+    "status": {
+      "published": "Published · v{version}"
+    },
+    "channels": {
+      "mobile": "Mobile app",
+      "web": "Web",
+      "branch": "Branch"
+    },
+    "readOnlyNote": "Products are seeded for this release and shown read-only. Creating and editing products comes in a later release.",
+    "rates": {
+      "title": "Interest by risk grade",
+      "description": "Monthly add-on rate for {product}. Interest is principal × rate × months; the core banking system calculates the repayment schedule.",
+      "grade": "Grade {grade}",
+      "rate": "{rate}% / month",
+      "lowRisk": "Lowest risk",
+      "highRisk": "Highest risk",
+      "missing": "Not set"
+    },
+    "viewLabel": "View {name}",
+    "detail": {
+      "back": "Products",
+      "terms": "Terms",
+      "core": "Core product",
+      "security": "Security",
+      "amount": "Amount",
+      "tenor": "Tenor",
+      "channels": "Channels",
+      "version": "Version",
+      "notFound": {
+        "title": "Product not found",
+        "description": "There is no product with code {code}.",
+        "generic": "This product does not exist in your bank's catalog."
+      },
+      "versionValue": "v{version}"
+    },
+    "coreUnavailable": "Core catalogue unavailable",
+    "coreUnavailableNote": "The core banking catalogue did not answer, so the core product name is missing. The product's terms are unaffected.",
+    "noAccess": {
+      "title": "You don’t have access to products",
+      "description": "Ask a tenant administrator for the View products permission."
+    },
+    "loadError": {
+      "title": "Products could not be loaded.",
+      "retry": "Try again"
+    },
+    "coreUnknown": "Not found in the core catalogue"
   }
 }

@@ -3,7 +3,7 @@ import { type NextRequest } from "next/server";
 import { API_URL, authHeader } from "@/lib/api/server";
 
 /** API areas the browser may reach through this proxy. Add a feature's area here when it lands. */
-const PROXIED = new Set(["me", "users", "roles", "permissions"]);
+const PROXIED = new Set(["me", "users", "roles", "permissions", "products"]);
 
 /**
  * RFC 9457 problem response from the proxy itself (ADR-003 R1). Titles and details match the

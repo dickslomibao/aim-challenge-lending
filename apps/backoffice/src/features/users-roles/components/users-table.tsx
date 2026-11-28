@@ -32,7 +32,9 @@ import {
 
 import { emptyFilters, type UserFilters } from "../filter";
 import { roleKeys, type RoleKey, type StaffUser } from "../types";
-import { initials, usePeso } from "./format";
+import { usePeso } from "@/lib/money/format";
+
+import { initials } from "./format";
 
 export function UsersTable({
   users,

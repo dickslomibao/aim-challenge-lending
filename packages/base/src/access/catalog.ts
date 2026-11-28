@@ -82,6 +82,13 @@ export const PERMISSIONS = [
     description: "See the permission catalog.",
   },
   {
+    key: "products.view",
+    area: "products",
+    level: "view",
+    title: "View products",
+    description: "See loan products, their terms and interest rates.",
+  },
+  {
     key: "reports.view",
     area: "reports",
     level: "view",

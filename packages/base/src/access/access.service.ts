@@ -149,7 +149,7 @@ export class AccessService implements PrincipalResolver {
 
   async listPermissions(): Promise<PermissionView[]> {
     const rows = await this.db.getRepository(PermissionEntity).find();
-    const order = ["applications", "booking", "access", "reports"];
+    const order = ["applications", "booking", "products", "access", "reports"];
     return rows
       .map(({ key, title, area, level, description }) => ({
         key,

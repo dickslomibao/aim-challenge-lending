@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isAmountInRange } from "./money";
+import { isAmountInRange } from "@/lib/money/money";
 import { roleKeys, userStatuses } from "./types";
 
 /** Highest approval limit the form accepts (PHP). The API remains the authority. */

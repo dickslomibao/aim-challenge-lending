@@ -31,7 +31,7 @@ import {
 } from "@whitebank/ui/components/sheet";
 import { Switch } from "@whitebank/ui/components/switch";
 
-import { formatAmountInput, parseAmountInput } from "../money";
+import { formatAmountInput, parseAmountInput } from "@/lib/money/money";
 import {
   DEFAULT_LIMIT_ROLES,
   makeUserFormSchema,

@@ -43,6 +43,13 @@ describe("/api proxy", () => {
     );
   });
 
+  it("forwards the products area, including one product by code", async () => {
+    await GET(req("GET", "products"), ctx("products"));
+    await GET(req("GET", "products/PL"), ctx("products", "PL"));
+    expect(upstream).toHaveBeenNthCalledWith(1, "http://api.test/products", expect.anything());
+    expect(upstream).toHaveBeenNthCalledWith(2, "http://api.test/products/PL", expect.anything());
+  });
+
   it("never proxies auth endpoints, so tokens cannot reach the browser", async () => {
     const res = await POST(
       req(

@@ -1,4 +1,4 @@
-import { compareAmounts } from "./money";
+import { compareAmounts } from "@/lib/money/money";
 import type { Role, RoleKey, StaffUser } from "./types";
 
 export type UserFilters = { query: string; role: RoleKey | "all" };
