@@ -1,0 +1,27 @@
+schema: spec-driven
+
+context: |
+  WhiteBank Lending: one staff web app for one bank's loan journey (application,
+  decision, approval, booking). Stack: TypeScript, NestJS 11 + TypeORM 0.3 on
+  PostgreSQL, Next.js 16 + React 19 + Tailwind 4 + shadcn/ui, pnpm + Turborepo.
+  Agent guide: AGENTS.md. Binding decisions: docs/adr/. Product brief: docs/challenge-instructions/ (local only,
+  gitignored).
+  Layout: feature modules in packages/base, shared code in packages/core,
+  external-system ports in packages/contracts, adapters in apps/api,
+  staff UI (incl. the Configuration section) in apps/backoffice,
+  shared components in packages/ui.
+
+rules:
+  proposal:
+    - Change id is kebab-case and starts with a verb (add-, update-, fix-, remove-);
+      it is reused as the branch name <type>/<change-id>.
+    - Reference the PRD flow or requirement ID it implements (e.g. F1, LND-NFR-007).
+    - Name the modules that change and why.
+    - State what is out of scope.
+  specs:
+    - Every requirement is a "### Requirement:" block with at least one
+      "#### Scenario:" written as GIVEN / WHEN / THEN.
+    - Specs describe observable behavior, never implementation.
+  tasks:
+    - Interfaces and contracts first, then implementation, tests, docs.
+    - Every Scenario has a task that tests it.

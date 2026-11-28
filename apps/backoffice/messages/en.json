@@ -1,0 +1,54 @@
+{
+  "app": {
+    "name": "Lending Ops",
+    "product": "WhiteBank Lending",
+    "description": "WhiteBank Lending staff console"
+  },
+  "shell": {
+    "toggleSidebar": "Toggle sidebar",
+    "sidebar": "Navigation",
+    "sidebarDescription": "Main navigation for WhiteBank Lending."
+  },
+  "nav": {
+    "groups": {
+      "operations": "Operations",
+      "oversight": "Oversight",
+      "administration": "Administration",
+      "shortcuts": "Shortcuts"
+    },
+    "sections": {
+      "myWork": "My work",
+      "applications": "Applications",
+      "closing": "Closing and booking",
+      "reports": "Reports",
+      "compliance": "Compliance",
+      "configuration": "Configuration"
+    },
+    "items": {
+      "dashboard": "Dashboard",
+      "workQueues": "Work queues",
+      "approvals": "Approvals",
+      "allApplications": "All applications",
+      "newApplication": "New assisted application",
+      "booking": "Booking",
+      "disbursements": "Disbursements",
+      "bookingExceptions": "Booking exceptions",
+      "originationFunnel": "Origination funnel",
+      "auditLog": "Audit log",
+      "products": "Products",
+      "approvalMatrix": "Approval matrix",
+      "usersRoles": "Users and roles",
+      "tenantSettings": "Tenant settings and modules"
+    },
+    "shortcuts": {
+      "newApplication": "New application",
+      "myQueue": "My queue",
+      "pendingApprovals": "Pending approvals"
+    }
+  },
+  "user": {
+    "account": "Account",
+    "notifications": "Notifications",
+    "logOut": "Log out"
+  }
+}
