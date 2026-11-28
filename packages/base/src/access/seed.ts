@@ -60,6 +60,8 @@ export const SEED_ROLES = [
       "roles.manage",
       "permissions.view",
       "products.view",
+      "decisioning.view",
+      "simulators.manage",
       "reports.view",
     ],
   },

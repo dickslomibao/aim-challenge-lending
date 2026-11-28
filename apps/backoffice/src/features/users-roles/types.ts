@@ -39,6 +39,8 @@ export const permissionKeys = [
   "roles.manage",
   "permissions.view",
   "products.view",
+  "decisioning.view",
+  "simulators.manage",
   "reports.view",
 ] as const;
 export type PermissionKey = (typeof permissionKeys)[number];
@@ -47,6 +49,8 @@ export const permissionAreas = [
   "applications",
   "booking",
   "products",
+  "decisioning",
+  "simulators",
   "access",
   "reports",
 ] as const;

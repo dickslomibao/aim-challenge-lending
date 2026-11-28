@@ -45,7 +45,7 @@ docs/
 | Database entity or migration | `packages/base/src/<feature>/` and `packages/base/src/migrations/`; update `docs/ERD.md` in the same PR |
 | Guard, decorator, DTO or util used by many features | `packages/core/src/` |
 | Interface for an external system (bureau, core banking, e-sign) | `packages/contracts/src/` |
-| Simulated or real adapter that implements a contract | `apps/api/src/adapters/` (bind it to the port token in `simulated-services.module.ts`; each simulator has a failure mode, e.g. `SIMULATED_CORE_MODE`) |
+| Simulated or real adapter that implements a contract | `apps/api/src/adapters/` (bind it to the port token in `simulated-services.module.ts`; each simulator extends `simulation.ts`, starts in the mode from its env variable (`SIMULATED_CORE_MODE`, `SIMULATED_BUREAU_MODE`, `SIMULATED_KYC_MODE`) and is switched at runtime through `SimulatorRegistry` and Configuration › Simulated services) |
 | App bootstrap, env config, module wiring | `apps/api/src/main.ts`, `app.module.ts`, `configure-app.ts` (pipes, filters), `database.ts` (DB options) |
 | Swagger setup | `apps/api/src/swagger.ts` (`SWAGGER_ENABLED`, ADR-003 R6) |
 | Migration CLI and seed runner | `apps/api/src/data-source.ts`, `apps/api/src/seed.ts` |
@@ -116,7 +116,7 @@ docs/
   (8 h). The backoffice keeps it in the httpOnly `wb_session` cookie; only its server sends it as
   `Authorization: Bearer` (`lib/api/server.ts`, the `/api/*` proxy, server actions).
 - The `/api/*` proxy only forwards allowlisted areas (`PROXIED` in `app/api/[...path]/route.ts`:
-  `me`, `users`, `roles`, `permissions`, `products`; add a new feature's area there), never `auth/*`, and
+  `me`, `users`, `roles`, `permissions`, `products`, `decisioning`, `simulated-services`; add a new feature's area there), never `auth/*`, and
   POST/PATCH need a same-origin `Origin` and a JSON body (CSRF). Money stays a decimal string in the UI too (`lib/money/`: `money.ts` parses and compares, `format.ts` has `usePeso`).
 - `src/proxy.ts` sends visitors without the cookie to `/login` (307); the shell layout redirects
   when the token is expired or the user was deactivated; the API verifies every token.

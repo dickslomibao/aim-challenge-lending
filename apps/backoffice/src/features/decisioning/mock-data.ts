@@ -1,0 +1,248 @@
+import type { DecisioningConfigDto } from "./api";
+
+/**
+ * Rule set v1 as GET /decisioning/config returns it (packages/base decisioning seed). Test
+ * fixture for the component tests' fake API.
+ */
+export const mockDecisioningConfig: DecisioningConfigDto = {
+  ruleSet: {
+    version: 1,
+    effectiveFrom: "2026-10-31T16:00:00.000Z",
+    rules: [
+      {
+        code: "KO_AGE",
+        type: "knockout",
+        order: 1,
+        name: "Age",
+        passesWhen: "21 to 65 years old on the application date",
+        sources: ["applicant"],
+        kind: "age",
+        parameters: { minAge: 21, maxAge: 65 },
+      },
+      {
+        code: "KO_SANCTIONS",
+        type: "knockout",
+        order: 2,
+        name: "Sanctions and AML",
+        passesWhen: "No sanctions or AML watchlist hit",
+        sources: ["kycAml"],
+        kind: "sanctions",
+        parameters: {},
+      },
+      {
+        code: "KO_DEFAULT",
+        type: "knockout",
+        order: 3,
+        name: "Existing default",
+        passesWhen: "No default in the last 12 months",
+        sources: ["bureau"],
+        kind: "default",
+        parameters: { lookbackMonths: 12 },
+      },
+      {
+        code: "REF_DTI_ABOVE_CAP",
+        type: "referral",
+        order: 4,
+        name: "Debt-to-income",
+        passesWhen:
+          "Existing monthly debts plus this loan's monthly payment are at most 40% of monthly income (declared until verified)",
+        sources: ["applicant", "bureau", "product"],
+        kind: "dti",
+        parameters: { maxPercent: "40.00" },
+      },
+      {
+        code: "REF_THIN_FILE",
+        type: "referral",
+        order: 5,
+        name: "Bureau file",
+        passesWhen: "At least 12 months of credit history",
+        sources: ["bureau"],
+        kind: "thinFile",
+        parameters: { minHistoryMonths: 12 },
+      },
+      {
+        code: "REF_AMOUNT_ABOVE_AUTO",
+        type: "referral",
+        order: 6,
+        name: "Auto-approve limit",
+        passesWhen: "Amount within the product's auto-approve limit",
+        sources: ["product"],
+        kind: "autoLimit",
+        parameters: {},
+      },
+      {
+        code: "REF_IDENTITY",
+        type: "referral",
+        order: 7,
+        name: "Identity",
+        passesWhen: "Identity verified",
+        sources: ["kycAml"],
+        kind: "identity",
+        parameters: {},
+      },
+    ],
+    scorecard: {
+      base: 560,
+      scale: { min: 450, max: 820 },
+      factors: [
+        {
+          key: "years",
+          name: "Years as a customer",
+          sources: ["coreCustomer"],
+          points: [{ when: "Each full year, up to 8", points: 11, perYear: true }],
+        },
+        {
+          key: "bureauFile",
+          name: "Bureau file",
+          sources: ["bureau"],
+          points: [
+            { when: "Full file", points: 45, perYear: false },
+            { when: "Thin file", points: 5, perYear: false },
+            { when: "No file", points: -10, perYear: false },
+          ],
+        },
+        {
+          key: "dti",
+          name: "Debt-to-income (at the product's highest rate)",
+          sources: ["applicant", "bureau", "product"],
+          points: [
+            { when: "Below 25%", points: 45, perYear: false },
+            { when: "25% to below 35%", points: 25, perYear: false },
+            { when: "35% to below 45%", points: 0, perYear: false },
+            { when: "45% or more", points: -35, perYear: false },
+          ],
+        },
+        {
+          key: "salaryInflows",
+          name: "Regular salary inflows",
+          sources: ["coreCustomer"],
+          points: [
+            {
+              when: "Salary credited every month for the last 6 months",
+              points: 30,
+              perYear: false,
+            },
+          ],
+        },
+        {
+          key: "missedPayment",
+          name: "Recent missed payment",
+          sources: ["bureau"],
+          points: [{ when: "A missed payment in the last 12 months", points: -40, perYear: false }],
+        },
+      ],
+    },
+    bands: [
+      { outcome: "decline", minScore: null, maxScore: 599 },
+      { outcome: "refer", minScore: 600, maxScore: 699 },
+      { outcome: "autoApprove", minScore: 700, maxScore: null },
+    ],
+    grades: [
+      { grade: "A", minScore: 740, maxScore: null },
+      { grade: "B", minScore: 700, maxScore: 739 },
+      { grade: "C", minScore: 600, maxScore: 699 },
+      { grade: "D", minScore: 560, maxScore: 599 },
+      { grade: "E", minScore: null, maxScore: 559 },
+    ],
+  },
+  unavailableCodes: ["REF_BUREAU_UNAVAILABLE", "REF_KYC_UNAVAILABLE", "REF_CORE_UNAVAILABLE"],
+  productLimits: [{ product: "Personal loan", amount: "300000.00" }],
+  reasonCodes: [
+    {
+      code: "KO_AGE",
+      type: "decline",
+      staff: "Applicant's age is outside 21 to 65.",
+      borrower: "Your application does not meet our lending requirements.",
+    },
+    {
+      code: "KO_SANCTIONS",
+      type: "decline",
+      staff: "Sanctions or AML watchlist hit; AML escalation opened.",
+      borrower: "Your application does not meet our lending requirements.",
+    },
+    {
+      code: "KO_DEFAULT",
+      type: "decline",
+      staff: "Default reported in the last 12 months.",
+      borrower: "Your recent repayment history does not meet our requirements.",
+    },
+    {
+      code: "SC_LOW_SCORE",
+      type: "decline",
+      staff: "Score below 600.",
+      borrower: "We are unable to approve your application at this time.",
+    },
+    {
+      code: "REF_GREY_ZONE",
+      type: "refer",
+      staff: "Score in the referral band (600 to 699).",
+      borrower: "A loan officer is reviewing your application.",
+    },
+    {
+      code: "REF_DTI_ABOVE_CAP",
+      type: "refer",
+      staff: "Debt-to-income above 40% with this loan.",
+      borrower: "Your current repayments are high compared with your income.",
+    },
+    {
+      code: "REF_THIN_FILE",
+      type: "refer",
+      staff: "Thin bureau file: under 12 months of history.",
+      borrower: "We could not confirm enough credit history.",
+    },
+    {
+      code: "REF_AMOUNT_ABOVE_AUTO",
+      type: "refer",
+      staff: "Amount above the product's auto-approve limit.",
+      borrower: "A loan officer is reviewing your application.",
+    },
+    {
+      code: "REF_IDENTITY",
+      type: "refer",
+      staff: "Identity not verified by the KYC check.",
+      borrower: "We need to confirm your identity.",
+    },
+    {
+      code: "REF_BUREAU_UNAVAILABLE",
+      type: "refer",
+      staff: "Credit bureau unavailable: routed to manual review.",
+      borrower: "A loan officer is reviewing your application.",
+    },
+    {
+      code: "REF_KYC_UNAVAILABLE",
+      type: "refer",
+      staff: "KYC and AML unavailable: routed to manual review.",
+      borrower: "A loan officer is reviewing your application.",
+    },
+    {
+      code: "REF_CORE_UNAVAILABLE",
+      type: "refer",
+      staff: "Core banking customer profile unavailable: routed to manual review.",
+      borrower: "A loan officer is reviewing your application.",
+    },
+    {
+      code: "OVR_INCOME_VERIFIED",
+      type: "override",
+      staff: "Income verified from documents supports a different outcome.",
+      borrower: "We verified your income.",
+    },
+    {
+      code: "OVR_RELATIONSHIP",
+      type: "override",
+      staff: "Existing relationship with the bank supports a different outcome.",
+      borrower: "We considered your history with the bank.",
+    },
+    {
+      code: "CO_AFFORDABILITY",
+      type: "counterOffer",
+      staff: "Lower amount or longer tenor keeps repayments affordable.",
+      borrower: "We can offer a different amount or term that fits your income.",
+    },
+    {
+      code: "CO_THIN_FILE_LIMIT",
+      type: "counterOffer",
+      staff: "Lower amount while the credit history is short.",
+      borrower: "We can offer a lower amount while your credit history grows.",
+    },
+  ],
+};

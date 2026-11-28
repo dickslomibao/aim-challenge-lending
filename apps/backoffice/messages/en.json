@@ -37,8 +37,10 @@
       "auditLog": "Audit log",
       "products": "Products",
       "approvalMatrix": "Approval matrix",
+      "decisioning": "Decisioning",
       "usersRoles": "Users and roles",
-      "tenantSettings": "Tenant settings and modules"
+      "tenantSettings": "Tenant settings and modules",
+      "simulatedServices": "Simulated services"
     },
     "shortcuts": {
       "newApplication": "New application",
@@ -191,6 +193,14 @@
         "title": "View products",
         "description": "See loan products, their terms and interest rates."
       },
+      "decisioning_view": {
+        "title": "View decisioning",
+        "description": "See the decision rules, scoring model and reason codes."
+      },
+      "simulators_manage": {
+        "title": "Switch simulated services",
+        "description": "Switch simulated external services between working, outage and timeout."
+      },
       "reports_view": {
         "title": "View reports",
         "description": "See reports and dashboards."
@@ -200,6 +210,8 @@
       "applications": "Applications",
       "booking": "Booking",
       "products": "Products",
+      "decisioning": "Decisioning",
+      "simulators": "Simulated services",
       "access": "Access",
       "reports": "Reports"
     },
@@ -306,7 +318,9 @@
         "description": "There is no product with code {code}.",
         "generic": "This product does not exist in your bank's catalog."
       },
-      "versionValue": "v{version}"
+      "versionValue": "v{version}",
+      "autoApprove": "Auto-approve limit",
+      "autoApproveHint": "Higher amounts are referred to a loan officer."
     },
     "coreUnavailable": "Core catalogue unavailable",
     "coreUnavailableNote": "The core banking catalogue did not answer, so the core product name is missing. The product's terms are unaffected.",
@@ -319,5 +333,149 @@
       "retry": "Try again"
     },
     "coreUnknown": "Not found in the core catalogue"
+  },
+  "decisioning": {
+    "title": "Decisioning",
+    "description": "How an application is decided: knockout rules first, then the score, its band and the referral rules.",
+    "ruleSetVersion": "Rule set v{version}",
+    "readOnlyNote": "Seeded for this release and read-only. Each decision record names the rule set version it used, so it can be reproduced.",
+    "columns": {
+      "order": "Order",
+      "rule": "Rule",
+      "type": "Type",
+      "passesWhen": "Passes when",
+      "source": "Data from",
+      "code": "Reason code"
+    },
+    "rules": {
+      "title": "Policy rules",
+      "description": "Knockout rules run first, before any score: a failed knockout declines the application with its reason code and no score is calculated. Referral rules are checked after the score: one that does not pass sends the application to a loan officer instead of an automatic approval. Every result is recorded.",
+      "limits": "Auto-approve limits: {limits}",
+      "unavailableTitle": "When a service does not answer",
+      "unavailable": "The application goes to manual review instead of being declined."
+    },
+    "ruleTypes": {
+      "knockout": "Knockout",
+      "referral": "Referral"
+    },
+    "score": {
+      "title": "Scoring model",
+      "description": "A simple scorecard stands in for the AI credit model in this release (PRD 7.3); its points are versioned with the rule set. Start at {base} points and add each factor; the score is kept between {min} and {max}. Inputs come from the simulated credit bureau and core banking customer profile.",
+      "base": "Base: {base} points",
+      "columns": {
+        "factor": "Factor",
+        "when": "When",
+        "points": "Points"
+      },
+      "perYear": "{points} per year"
+    },
+    "sources": {
+      "applicant": "Application",
+      "kycAml": "KYC and AML",
+      "bureau": "Credit bureau",
+      "coreCustomer": "Core banking customer",
+      "product": "Product"
+    },
+    "bands": {
+      "title": "Score bands",
+      "description": "The band decides the outcome, unless a referral rule applies.",
+      "range": "{min}–{max}",
+      "from": "{min} and above",
+      "below": "Below {max}",
+      "scaleLabel": "Score scale from {min} to {max}"
+    },
+    "outcomes": {
+      "decline": "Decline",
+      "refer": "Refer to a loan officer",
+      "autoApprove": "Auto-approve"
+    },
+    "grades": {
+      "title": "Risk grades",
+      "description": "The grade sets the interest rate on the product.",
+      "columns": {
+        "grade": "Grade",
+        "score": "Score"
+      }
+    },
+    "reasonCodes": {
+      "title": "Reason codes",
+      "description": "Every decline, referral, override and counter-offer carries one of these codes. Borrowers only ever see the plain wording.",
+      "columns": {
+        "code": "Code",
+        "type": "Type",
+        "staff": "Staff wording",
+        "borrower": "Borrower wording"
+      }
+    },
+    "reasonTypes": {
+      "decline": "Decline",
+      "refer": "Referral",
+      "override": "Override",
+      "counterOffer": "Counter-offer"
+    },
+    "tabs": {
+      "rules": "Policy rules",
+      "score": "Scoring model",
+      "reasons": "Reason codes"
+    },
+    "noAccess": {
+      "title": "You don’t have access to decisioning",
+      "description": "Ask a tenant administrator for the View decisioning permission."
+    },
+    "loadError": {
+      "title": "Decisioning could not be loaded.",
+      "retry": "Try again"
+    }
+  },
+  "simulatedServices": {
+    "title": "Simulated services",
+    "description": "External systems this release talks to. All are simulations inside the solution; switch one off to show how the workflow handles a failure.",
+    "banner": "Simulated, not live integrations. No real bureau, KYC provider or core banking system is called, and all data is synthetic.",
+    "port": "Interface {port}",
+    "mode": "Mode",
+    "modes": {
+      "ok": "Working",
+      "outage": "Outage",
+      "timeout": "Timeout"
+    },
+    "responses": "Seeded responses",
+    "services": {
+      "bureau": {
+        "name": "Credit bureau",
+        "description": "Credit history and existing debts for the score and the debt-to-income rule."
+      },
+      "kycAml": {
+        "name": "KYC and AML",
+        "description": "Identity verification and sanctions and AML watchlists for the knockout rules."
+      },
+      "coreCustomer": {
+        "name": "Core banking customer profile",
+        "description": "Years as a customer and salary inflows for the score."
+      },
+      "coreCatalogue": {
+        "name": "Core banking catalogue",
+        "description": "Core product names for Configuration › Products."
+      }
+    },
+    "failure": {
+      "bureau": "While the bureau is down, applications that need it go to manual review instead of being declined.",
+      "kycAml": "While KYC and AML is down, applications go to manual review instead of being declined.",
+      "coreCustomer": "While the customer profile is down, applications go to manual review instead of being scored without it.",
+      "coreCatalogue": "While the catalogue is down, products still load and the core product name shows as unavailable."
+    },
+    "failureTitle": "When it fails",
+    "noAccess": {
+      "title": "You don’t have access to simulated services",
+      "description": "Ask a tenant administrator for the Switch simulated services permission."
+    },
+    "loadError": {
+      "title": "Simulated services could not be loaded.",
+      "retry": "Try again"
+    },
+    "toast": {
+      "switched": "{name} switched to {mode}.",
+      "forbidden": "You don’t have permission to switch simulated services.",
+      "failed": "The switch didn’t go through. Try again."
+    }
   }
 }

@@ -89,6 +89,20 @@ export const PERMISSIONS = [
     description: "See loan products, their terms and interest rates.",
   },
   {
+    key: "decisioning.view",
+    area: "decisioning",
+    level: "view",
+    title: "View decisioning",
+    description: "See the decision rules, scoring model and reason codes.",
+  },
+  {
+    key: "simulators.manage",
+    area: "simulators",
+    level: "manage",
+    title: "Switch simulated services",
+    description: "Switch simulated external services between working, outage and timeout.",
+  },
+  {
     key: "reports.view",
     area: "reports",
     level: "view",

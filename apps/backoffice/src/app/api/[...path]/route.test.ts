@@ -50,6 +50,35 @@ describe("/api proxy", () => {
     expect(upstream).toHaveBeenNthCalledWith(2, "http://api.test/products/PL", expect.anything());
   });
 
+  it("forwards the decisioning and simulated-services areas", async () => {
+    await GET(req("GET", "decisioning/config"), ctx("decisioning", "config"));
+    await GET(req("GET", "simulated-services"), ctx("simulated-services"));
+    await PATCH(
+      req(
+        "PATCH",
+        "simulated-services/bureau",
+        { origin: "http://app.test", "content-type": "application/json" },
+        '{"mode":"outage"}',
+      ),
+      ctx("simulated-services", "bureau"),
+    );
+    expect(upstream).toHaveBeenNthCalledWith(
+      1,
+      "http://api.test/decisioning/config",
+      expect.anything(),
+    );
+    expect(upstream).toHaveBeenNthCalledWith(
+      2,
+      "http://api.test/simulated-services",
+      expect.anything(),
+    );
+    expect(upstream).toHaveBeenNthCalledWith(
+      3,
+      "http://api.test/simulated-services/bureau",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+  });
+
   it("never proxies auth endpoints, so tokens cannot reach the browser", async () => {
     const res = await POST(
       req(

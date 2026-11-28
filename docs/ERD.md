@@ -1,4 +1,4 @@
-# Data model: users, roles, permissions and products
+# Data model: users, roles, permissions, products and decisioning
 
 Roles and permissions are **data**. The API checks permission keys
 (`@RequirePermission('users.manage')`), never role names. The five roles are seeded templates;
@@ -110,6 +110,8 @@ Every seeded user's password is `DEFAULT_USER_PASSWORD` (`12345678` in the demo)
 | `roles.manage` | manage | Manage roles (role editor, later) | | | | | ✓ |
 | `permissions.view` | view | View permissions | | | | | ✓ |
 | `products.view` | view | View products | | | | | ✓ |
+| `decisioning.view` | view | View decisioning | | | | | ✓ |
+| `simulators.manage` | manage | Switch simulated services | | | | | ✓ |
 | `reports.view` | view | View reports | | ✓ | | | ✓ |
 
 Role keys: `loanOfficer`, `approver`, `opsMaker`, `opsChecker`, `tenantAdmin`.
@@ -173,6 +175,7 @@ erDiagram
     int max_tenor_months
     text_array channels
     boolean secured "false in the MVP"
+    numeric auto_approve_max_amount "15,2, above it auto-approve is referred"
     timestamptz effective_from
     uuid published_by FK
   }
@@ -198,6 +201,97 @@ B 1.40 · C 1.60 · D 1.80 · E 2.00 percent per month. Fixed IDs: product
 Later: other products, product editing, and secured lending (`collateral_types`,
 `insurance_types` and their link tables, `max_ltv_percent`).
 
+## Decisioning
+
+Source of truth: `packages/base/src/migrations/1764500000000-create-decisioning.ts`, the seed in
+`packages/base/src/decisioning/seed.ts` and the reason-code catalogue in
+`packages/base/src/decisioning/reason-codes.ts` (defined in code and seeded, like permissions).
+The structure follows the prototype's decision logic: one versioned rule set holds the policy
+rules, a simple scorecard that stands in for the AI credit model, bands and grades. Simulated
+services (bureau, KYC/AML, core customer profile, core catalogue) have no tables: their seeded
+responses live in the simulators (`apps/api/src/adapters`) and their modes in memory.
+
+```mermaid
+erDiagram
+  TENANTS ||--o{ RULE_SETS : "owns"
+  USERS ||--o{ RULE_SETS : "publishes"
+  RULE_SETS ||--o{ POLICY_RULES : "contains"
+  RULE_SETS ||--o{ SCORECARD_FACTORS : "scores with"
+  RULE_SETS ||--o{ SCORE_BANDS : "maps score to outcome"
+  RULE_SETS ||--o{ RISK_GRADES : "maps score to grade"
+  REASON_CODES ||--o{ POLICY_RULES : "recorded when it fails"
+
+  RULE_SETS {
+    uuid id PK
+    uuid tenant_id FK
+    int version "unique per tenant"
+    text status "draft | published | superseded"
+    int score_base "560"
+    int score_min "450"
+    int score_max "820"
+    timestamptz effective_from
+    uuid published_by FK
+  }
+  POLICY_RULES {
+    uuid id PK
+    uuid rule_set_id FK
+    text type "knockout | referral"
+    int run_order "unique per rule set"
+    text kind
+    text reason_code FK
+    text name
+    text passes_when
+    text_array sources
+    jsonb parameters
+  }
+  SCORECARD_FACTORS {
+    uuid id PK
+    uuid rule_set_id FK
+    int line_order "unique per rule set"
+    text factor
+    text factor_name
+    text_array sources
+    text when_label
+    jsonb condition
+    int points
+    boolean per_year
+  }
+  SCORE_BANDS {
+    uuid rule_set_id PK, FK
+    text outcome PK "decline | refer | autoApprove"
+    int min_score
+    int max_score
+  }
+  RISK_GRADES {
+    uuid rule_set_id PK, FK
+    char grade PK "A to E"
+    int min_score
+    int max_score
+  }
+  REASON_CODES {
+    text code PK
+    text type "decline | refer | override | counterOffer"
+    text staff_wording
+    text borrower_wording
+    int sort_order
+  }
+```
+
+| Table | Purpose | Rules (enforced) |
+|---|---|---|
+| `rule_sets` | A numbered version of everything a decision uses; decisions will record its id. | `UNIQUE (tenant_id, version)`; at most one `published` per tenant (`rule_sets_one_published`); `score_min < score_max`. |
+| `policy_rules` | Knockouts (run before the score, decline) and referral rules (run after it, refer). | `UNIQUE (rule_set_id, run_order)`; `reason_code` must exist. |
+| `scorecard_factors` | Points per factor (years as a customer, bureau file, debt-to-income, salary inflows, missed payment). | `UNIQUE (rule_set_id, line_order)`; evaluated by `decisioning/scorecard.ts`. |
+| `score_bands`, `risk_grades` | Score to outcome (decline below 600, refer 600–699, auto-approve 700+) and to grade (A 740+, B 700–739, C 600–699, D 560–599, E below 560). | One row per outcome or grade; min ≤ max. |
+| `reason_codes` | 16 codes with staff and borrower wording. | `type` is decline, refer, override or counterOffer. |
+| `product_versions.auto_approve_max_amount` | Per-product auto-approve limit (prototype: PL ₱300,000). | ≥ 0; the seed sets PL v6 to 300000.00. |
+
+Seed: rule set v1 (fixed id `40000000-0000-4000-8000-000000000001`), published 2026-11-01 by Leo
+Santiago: 3 knockouts, 4 referral rules, 10 factor lines, 3 bands, 5 grades. Seeded applicants
+(synthetic, ids `50000000-0000-4000-8000-00000000000{1..3}`: Maria Santos, Joel Reyes, Rosa
+Villanueva) exist only in the simulators until the F1 change stores applicants. Computed with
+rule set v1, Maria scores 746 (A, auto-approve) and Joel 610 (C, refer).
+
 ## How the API uses it
 
 | Rule | Where |
@@ -208,6 +302,7 @@ Later: other products, product editing, and secured lending (`collateral_types`,
 | You cannot deactivate yourself (409 `self_deactivation`); the last active holder of `users.manage` keeps it (409 `last_admin`). | `AccessService.update` |
 | Duplicate email in any letter case → 409 `email_taken`. | `users_tenant_email_unique` + `AccessService.saveUnique` |
 | `GET /products` and `GET /products/:code` need `products.view` and return only the caller's bank's published versions; a core catalogue outage returns the product with no core name and `coreAvailable: false`. | `ProductsService` |
+| `GET /decisioning/config` needs `decisioning.view` and returns the published rule set, reason codes and product limits of the caller's bank. `GET /simulated-services` and `PATCH /simulated-services/:key` need `simulators.manage`. | `DecisioningService`, `SimulatedServicesController` |
 | Changes to users are saved one at a time per bank, so two admins saving at the same moment can't leave the bank without an admin or give someone two current limits. | `AccessService.lockTenant` (PostgreSQL advisory lock, released when the save ends) |
 
 ## Later (not in the MVP)

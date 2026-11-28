@@ -20,6 +20,8 @@ export type ProductView = {
   secured: boolean;
   minAmount: string;
   maxAmount: string;
+  /** Above this amount an auto-approve score is referred instead. Decimal string. */
+  autoApproveMaxAmount: string;
   minTenorMonths: number;
   maxTenorMonths: number;
   channels: string[];
@@ -37,6 +39,7 @@ type Row = {
   secured: boolean;
   min_amount: string;
   max_amount: string;
+  auto_approve_max_amount: string;
   min_tenor_months: number;
   max_tenor_months: number;
   channels: string[];
@@ -95,6 +98,7 @@ export class ProductsService {
   private query(tenantId: string, code?: string): Promise<Row[]> {
     return this.db.query(
       `SELECT p.code, p.name, p.core_product_code, v.secured, v.min_amount, v.max_amount,
+              v.auto_approve_max_amount,
               v.min_tenor_months, v.max_tenor_months, v.channels, v.version, v.effective_from,
               (SELECT jsonb_object_agg(r.risk_grade, to_char(r.monthly_add_on_rate, 'FM990.00'))
                  FROM product_rates r WHERE r.product_version_id = v.id) AS rates
@@ -116,6 +120,7 @@ export class ProductsService {
       secured: row.secured,
       minAmount: row.min_amount,
       maxAmount: row.max_amount,
+      autoApproveMaxAmount: row.auto_approve_max_amount,
       minTenorMonths: row.min_tenor_months,
       maxTenorMonths: row.max_tenor_months,
       channels: row.channels,

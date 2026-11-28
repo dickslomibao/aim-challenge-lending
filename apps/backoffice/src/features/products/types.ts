@@ -25,6 +25,8 @@ export type LoanProduct = {
   secured: boolean;
   minAmount: string;
   maxAmount: string;
+  /** Above this amount an auto-approve score is referred instead. Decimal string. */
+  autoApproveMaxAmount: string;
   minTenorMonths: number;
   maxTenorMonths: number;
   channels: Channel[];

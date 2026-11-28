@@ -31,11 +31,18 @@ export async function seedProducts(db: DataSource): Promise<void> {
     );
     await q.query(
       `INSERT INTO product_versions (id, product_id, version, status, min_amount, max_amount,
-         min_tenor_months, max_tenor_months, channels, secured, effective_from, published_by)
+         min_tenor_months, max_tenor_months, channels, secured, effective_from, published_by,
+         auto_approve_max_amount)
        VALUES ($1, $2, 6, 'published', 20000.00, 500000.00, 6, 36, ARRAY['mobile', 'web', 'branch'],
-         false, '2026-11-01T00:00:00+08:00', $3)
+         false, '2026-11-01T00:00:00+08:00', $3, 300000.00)
        ON CONFLICT (id) DO NOTHING`,
       [PRODUCT_SEED.personalLoanV6, PRODUCT_SEED.personalLoan, SEED.users.leo],
+    );
+    // Databases seeded before the limit existed get it once; a limit set later is kept.
+    await q.query(
+      `UPDATE product_versions SET auto_approve_max_amount = 300000.00
+        WHERE id = $1 AND auto_approve_max_amount = 0`,
+      [PRODUCT_SEED.personalLoanV6],
     );
     for (const [grade, rate] of Object.entries(PERSONAL_LOAN_RATES)) {
       await q.query(

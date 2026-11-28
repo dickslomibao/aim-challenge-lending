@@ -100,8 +100,10 @@ export const navigation: NavGroup[] = [
         items: [
           { key: "products", href: "/configuration/products" },
           { key: "approvalMatrix", href: "/configuration/approval-matrix" },
+          { key: "decisioning", href: "/configuration/decisioning" },
           { key: "usersRoles", href: "/configuration/users-roles" },
           { key: "tenantSettings", href: "/configuration/tenant-settings" },
+          { key: "simulatedServices", href: "/configuration/simulated-services" },
         ],
       },
     ],

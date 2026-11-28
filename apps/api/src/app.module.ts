@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AccessModule, ProductsModule } from '@whitebank/base';
+import {
+  AccessModule,
+  DecisioningModule,
+  ProductsModule,
+} from '@whitebank/base';
 
 import { SimulatedServicesModule } from './adapters/simulated-services.module';
 import { AppController } from './app.controller';
@@ -15,6 +19,7 @@ import { databaseOptions } from './database';
     SimulatedServicesModule,
     AccessModule,
     ProductsModule,
+    DecisioningModule,
   ],
   controllers: [AppController],
 })

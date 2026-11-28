@@ -81,6 +81,7 @@ describe('Products API (e2e)', () => {
       secured: false,
       minAmount: '20000.00',
       maxAmount: '500000.00',
+      autoApproveMaxAmount: '300000.00',
       minTenorMonths: 6,
       maxTenorMonths: 36,
       channels: ['mobile', 'web', 'branch'],

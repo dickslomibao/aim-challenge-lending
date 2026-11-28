@@ -119,6 +119,14 @@ function ProductDetail({ product: p }: { product: LoanProduct }) {
               {t("amountRange", { min: peso(p.minAmount), max: peso(p.maxAmount) })}
             </span>
           </Term>
+          <Term label={t("detail.autoApprove")}>
+            <span className="tabular-nums" data-testid="auto-approve-limit">
+              {peso(p.autoApproveMaxAmount)}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t("detail.autoApproveHint")}
+            </span>
+          </Term>
           <Term label={t("detail.tenor")}>
             <span className="tabular-nums">
               {t("tenorRange", { min: p.minTenorMonths, max: p.maxTenorMonths })}

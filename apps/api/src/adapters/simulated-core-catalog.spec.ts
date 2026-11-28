@@ -1,9 +1,6 @@
 import { CoreUnavailableError } from '@whitebank/contracts';
 
-import {
-  readSimulationMode,
-  SimulatedCoreCatalog,
-} from './simulated-core-catalog';
+import { readCoreMode, SimulatedCoreCatalog } from './simulated-core-catalog';
 
 describe('SimulatedCoreCatalog', () => {
   it('returns a known core product and null for an unknown code', async () => {
@@ -35,9 +32,9 @@ describe('SimulatedCoreCatalog', () => {
   });
 
   it('reads the mode from SIMULATED_CORE_MODE, defaulting to ok', () => {
-    expect(readSimulationMode('outage')).toBe('outage');
-    expect(readSimulationMode('timeout')).toBe('timeout');
-    expect(readSimulationMode(undefined)).toBe('ok');
-    expect(readSimulationMode('broken')).toBe('ok');
+    expect(readCoreMode('outage')).toBe('outage');
+    expect(readCoreMode('timeout')).toBe('timeout');
+    expect(readCoreMode(undefined)).toBe('ok');
+    expect(readCoreMode('broken')).toBe('ok');
   });
 });

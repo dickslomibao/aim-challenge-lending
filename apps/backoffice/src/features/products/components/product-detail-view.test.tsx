@@ -27,6 +27,7 @@ describe("Product detail (read-only)", () => {
     expect(terms).toHaveTextContent(m.unsecured);
     expect(terms).toHaveTextContent("₱20,000 – ₱500,000");
     expect(terms).toHaveTextContent("6–36 months");
+    expect(screen.getByTestId("auto-approve-limit")).toHaveTextContent("₱300,000");
     for (const c of Object.values(m.channels)) expect(terms).toHaveTextContent(c);
     expect(screen.getByRole("link", { name: m.detail.back })).toHaveAttribute(
       "href",

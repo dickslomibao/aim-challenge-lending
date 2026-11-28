@@ -70,6 +70,8 @@ export const mockRoles: Role[] = [
       "roles.manage",
       "permissions.view",
       "products.view",
+      "decisioning.view",
+      "simulators.manage",
       "reports.view",
     ],
   },
@@ -89,5 +91,7 @@ export const mockPermissions: Permission[] = [
   { key: "roles.manage", area: "access", level: "manage" },
   { key: "permissions.view", area: "access", level: "view" },
   { key: "products.view", area: "products", level: "view" },
+  { key: "decisioning.view", area: "decisioning", level: "view" },
+  { key: "simulators.manage", area: "simulators", level: "manage" },
   { key: "reports.view", area: "reports", level: "view" },
 ];

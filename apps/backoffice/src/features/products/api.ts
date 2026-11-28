@@ -9,6 +9,7 @@ export type ProductDto = {
   secured: boolean;
   minAmount: string;
   maxAmount: string;
+  autoApproveMaxAmount: string;
   minTenorMonths: number;
   maxTenorMonths: number;
   channels: string[];
