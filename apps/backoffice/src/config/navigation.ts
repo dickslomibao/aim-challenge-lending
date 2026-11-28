@@ -34,8 +34,10 @@ export type NavSection = { key: NavSectionKey; icon: LucideIcon; items: NavItem[
 export type NavGroup = { key: Exclude<NavGroupKey, "shortcuts">; sections: NavSection[] };
 
 /**
- * Dashboard: standalone item above the groups. The user's all-in-one overview
- * (simple and detailed reports for what their role can do and see). It is the home page.
+ * Dashboard: standalone item above the groups and the home page. It is ALWAYS shown, for
+ * every role, and needs no permission: it is each user's core analytics of their own work.
+ * The page is the same for everyone; its content (widgets, numbers) is filtered by the
+ * user's permissions, and the API returns only data that user may see.
  */
 export const dashboard: NavItem & { icon: LucideIcon } = {
   key: "dashboard",

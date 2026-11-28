@@ -10,7 +10,9 @@
     "dev": "turbo dev",
     "test": "turbo test",
     "lint": "turbo lint",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "test:e2e": "turbo test:e2e",
+    "db:setup": "pnpm --filter @whitebank/api db:setup"
   },
   "devDependencies": {
     "@fission-ai/openspec": "^2.2.0",

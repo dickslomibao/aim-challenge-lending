@@ -15,9 +15,6 @@ import {
   SidebarRail,
 } from "@whitebank/ui/components/sidebar";
 
-// Placeholder until auth provides the signed-in user.
-const placeholderUser = { name: "Staff user", email: "staff@whitebank.test" };
-
 export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   const t = useTranslations("shell");
 
@@ -36,7 +33,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
         <NavShortcuts />
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
-        <NavUser user={placeholderUser} />
+        <NavUser />
       </SidebarFooter>
       <SidebarRail aria-label={t("toggleSidebar")} title={t("toggleSidebar")} />
     </Sidebar>

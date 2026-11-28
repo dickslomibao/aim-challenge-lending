@@ -47,8 +47,210 @@
     }
   },
   "user": {
+    "signOut": "Sign out"
+  },
+  "common": {
+    "cancel": "Cancel",
+    "noLimit": "No limit",
+    "actions": "Actions"
+  },
+  "usersRoles": {
+    "title": "Users and roles",
+    "description": "Who can use Lending Ops and what each role is allowed to do.",
+    "invite": "Invite user",
+    "tabs": {
+      "users": "Users",
+      "roles": "Roles",
+      "permissions": "Permissions"
+    },
+    "users": {
+      "searchPlaceholder": "Search name or email",
+      "searchLabel": "Search users",
+      "roleFilterLabel": "Filter by role",
+      "allRoles": "All roles",
+      "columns": {
+        "user": "User",
+        "role": "Role",
+        "approvalLimit": "Approval limit",
+        "status": "Status"
+      },
+      "empty": {
+        "title": "No users match",
+        "description": "Try another name, email or role.",
+        "clear": "Clear filters"
+      },
+      "rowActions": {
+        "edit": "Edit",
+        "deactivate": "Deactivate",
+        "activate": "Activate",
+        "open": "Open actions for {name}"
+      }
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "roles": {
+      "loanOfficer": {
+        "name": "Loan officer",
+        "description": "Prepares applications and reviews referred cases."
+      },
+      "approver": {
+        "name": "Approver",
+        "description": "Decides referred cases within their approval limit."
+      },
+      "opsMaker": {
+        "name": "Loan operations",
+        "description": "Books approved loans in core and starts disbursement."
+      },
+      "opsChecker": {
+        "name": "Loan operations supervisor",
+        "description": "Checks and releases bookings made by loan operations."
+      },
+      "tenantAdmin": {
+        "name": "Tenant administrator",
+        "description": "Manages users, roles and the bank’s settings."
+      }
+    },
+    "roleCard": {
+      "users": "{count, plural, =0 {No users} one {# user} other {# users}}",
+      "canDo": "Permissions",
+      "limits": "Limits in use",
+      "fixedNote": "These are the default role templates. Renaming, merging and adding roles comes in a later version."
+    },
+    "form": {
+      "inviteTitle": "Invite user",
+      "inviteDescription": "They get access with the role you choose.",
+      "editTitle": "Edit user",
+      "editDescription": "Changes apply the next time they sign in.",
+      "name": "Full name",
+      "email": "Work email",
+      "role": "Role",
+      "rolePlaceholder": "Choose a role",
+      "approvalLimit": "Approval limit (PHP)",
+      "approvalLimitHint": "Highest loan amount they can approve.",
+      "status": "Active",
+      "statusHint": "Inactive users cannot sign in.",
+      "submitInvite": "Send invite",
+      "submitEdit": "Save changes",
+      "errors": {
+        "nameRequired": "Enter a name.",
+        "nameTooLong": "Use 120 characters or fewer.",
+        "emailInvalid": "Enter a valid email address.",
+        "roleRequired": "Choose a role.",
+        "limitRange": "Enter an amount from ₱1 to ₱10,000,000.",
+        "emailTaken": "This email is already used by another user."
+      }
+    },
+    "permissions": {
+      "application_create": {
+        "title": "Create applications",
+        "description": "Start and submit loan applications."
+      },
+      "referral_review": {
+        "title": "Review referred cases",
+        "description": "Open referred cases and request information."
+      },
+      "terms_recommend": {
+        "title": "Recommend amount and terms",
+        "description": "Propose amount, tenor and pricing with a reason code."
+      },
+      "application_approve": {
+        "title": "Approve within their limit",
+        "description": "Approve, decline or counter-offer up to their authority limit."
+      },
+      "booking_create": {
+        "title": "Book loans in core",
+        "description": "Book an approved loan in core banking (maker)."
+      },
+      "booking_check": {
+        "title": "Check bookings",
+        "description": "Check and release a booking made by someone else (checker)."
+      },
+      "users_view": {
+        "title": "View users",
+        "description": "See users, their roles and authority limits."
+      },
+      "users_manage": {
+        "title": "Manage users",
+        "description": "Invite, edit and deactivate users; assign roles and limits."
+      },
+      "roles_view": {
+        "title": "View roles",
+        "description": "See roles and what each one can do."
+      },
+      "roles_manage": {
+        "title": "Manage roles",
+        "description": "Create, rename and change roles. Used once the role editor exists."
+      },
+      "permissions_view": {
+        "title": "View permissions",
+        "description": "See this permission catalog."
+      },
+      "reports_view": {
+        "title": "View reports",
+        "description": "See reports and dashboards."
+      }
+    },
+    "permissionAreas": {
+      "applications": "Applications",
+      "booking": "Booking",
+      "access": "Access",
+      "reports": "Reports"
+    },
+    "permissionLevels": {
+      "view": "View",
+      "manage": "Manage"
+    },
+    "permissionsTab": {
+      "intro": "Permissions are the actions the system can check. Each role combines some of them. View permissions only show information; manage permissions change data.",
+      "note": "The catalog is defined by the system and cannot be edited here.",
+      "columns": {
+        "permission": "Permission",
+        "key": "Key",
+        "level": "Level"
+      }
+    },
+    "toast": {
+      "invited": "Invited {name}.",
+      "saved": "Saved changes to {name}.",
+      "activated": "Activated {name}.",
+      "deactivated": "Deactivated {name}.",
+      "forbidden": "You do not have permission to do that.",
+      "self_deactivation": "You cannot deactivate yourself.",
+      "last_admin": "At least one active user must be able to manage users.",
+      "failed": "Something went wrong. Try again."
+    },
+    "noAccess": {
+      "title": "You do not have access to users and roles",
+      "description": "Ask your tenant administrator if you need it."
+    },
+    "loadError": {
+      "title": "Could not load users.",
+      "retry": "Try again"
+    }
+  },
+  "auth": {
+    "title": "Login Your Account",
+    "description": "Choose your account and enter your password to continue.",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "errors": {
+      "passwordRequired": "Enter your password.",
+      "invalid_credentials": "The email or password is incorrect.",
+      "user_inactive": "This account is inactive. Ask your tenant administrator.",
+      "too_many_requests": "Too many attempts. Wait a minute and try again.",
+      "unknown": "Could not sign in. Try again.",
+      "accountRequired": "Choose an account.",
+      "emailInvalid": "Enter a valid email address."
+    },
     "account": "Account",
-    "notifications": "Notifications",
-    "logOut": "Log out"
+    "accountPlaceholder": "Choose an account",
+    "demo": {
+      "note": "Test login: every account uses the password {password}."
+    },
+    "descriptionEmail": "Enter your work email and password to continue.",
+    "email": "Work email"
   }
 }

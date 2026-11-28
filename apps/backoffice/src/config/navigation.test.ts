@@ -28,4 +28,14 @@ describe("navigation config", () => {
     const hrefs = new Set(allItems.map((item) => item.href));
     for (const shortcut of shortcuts) expect(hrefs.has(shortcut.href)).toBe(true);
   });
+
+  it("lists Users and roles under Configuration", () => {
+    const configuration = navigation
+      .flatMap((g) => g.sections)
+      .find((section) => section.key === "configuration");
+    expect(configuration?.items).toContainEqual({
+      key: "usersRoles",
+      href: "/configuration/users-roles",
+    });
+  });
 });

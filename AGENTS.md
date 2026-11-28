@@ -31,18 +31,24 @@ openspec/
   agents/         proposal-verifier (read-only gate)
 docs/
   adr/            numbered decisions with numbered rules (R1, R2...)
+  ERD.md          data model: users, roles, permissions, limits (keep in step with migrations)
   challenge-instructions/  PRD, prototype, mechanics (local only, gitignored)
 ```
 
 ## Where to edit
 | Change | Location |
 |---|---|
-| HTTP endpoint, controller, Nest module for a feature | `packages/base/src/<feature>/` |
-| Database entity or migration | `packages/base/src/<feature>/` and `packages/base/src/migrations/` |
+| HTTP endpoint, controller, Nest module for a feature | `packages/base/src/<feature>/` (e.g. `access/`) |
+| Permission guard, `@RequirePermission`, problem details | `packages/core/src/` |
+| Browser data hooks and mutations | `apps/backoffice/src/features/<feature>/queries.ts`, `actions.ts` |
+| Session, sign-in, API client, proxy | `apps/backoffice/src/lib/{session,api,query}/`, `src/features/auth/`, `src/app/login/`, `src/app/api/[...path]/route.ts`, `src/proxy.ts` |
+| Database entity or migration | `packages/base/src/<feature>/` and `packages/base/src/migrations/`; update `docs/ERD.md` in the same PR |
 | Guard, decorator, DTO or util used by many features | `packages/core/src/` |
 | Interface for an external system (bureau, core banking, e-sign) | `packages/contracts/src/` |
 | Simulated or real adapter that implements a contract | `apps/api/src/adapters/` |
-| App bootstrap, env config, module wiring, Swagger | `apps/api/src/main.ts`, `apps/api/src/app.module.ts` |
+| App bootstrap, env config, module wiring | `apps/api/src/main.ts`, `app.module.ts`, `configure-app.ts` (pipes, filters), `database.ts` (DB options) |
+| Swagger setup | `apps/api/src/swagger.ts` (`SWAGGER_ENABLED`, ADR-003 R6) |
+| Migration CLI and seed runner | `apps/api/src/data-source.ts`, `apps/api/src/seed.ts` |
 | Staff page (work queues, applications, approvals, ops) | `apps/backoffice/src/app/(shell)/<route>/` |
 | Configuration page (users and roles, approval matrix, tenant settings) | `apps/backoffice/src/app/(shell)/configuration/<screen>/` |
 | Page outside the shell (e.g. login) | `apps/backoffice/src/app/<route>/` |
@@ -51,6 +57,8 @@ docs/
 | Brand mark (logo) | `apps/backoffice/src/components/brand/whitebank-mark.tsx` |
 | UI text (any language) | `apps/backoffice/messages/<locale>.json` |
 | Supported languages, default language | `apps/backoffice/src/i18n/config.ts` |
+| Feature UI (types, form schema, data loader, actions, components, tests) | `apps/backoffice/src/features/<feature>/` |
+| Page that renders a feature | `apps/backoffice/src/app/(shell)/<route>/page.tsx`: load data, render the feature view |
 | Component used by the backoffice only | `apps/backoffice/src/components/` |
 | Reusable UI component (button, table, dialog...) | `packages/ui/src/components/` via shadcn CLI |
 | Theme tokens, Tailwind setup | `packages/ui/src/styles/globals.css` |
@@ -61,6 +69,7 @@ docs/
 - `apps/*` may import any package. Packages never import from `apps/*`.
 - `base` -> `core`, `contracts`. `core` and `contracts` import no other workspace package.
 - `ui` is imported only by `backoffice`. The API never imports `ui`.
+- Depend on workspace packages with `"workspace:*"`.
 
 ## One app, one shell (PRD 5.1)
 - Every bank role, including tenant admin, uses `backoffice`. Configuration is a navigation
@@ -68,7 +77,9 @@ docs/
 - Each role sees only its navigation groups. Hiding is UX only: roles, maker-checker and
   authority limits are enforced in the API.
 - The WhiteBank platform console (operators, multi-tenant) is Phase 2 and not built.
-- Depend on workspace packages with `"workspace:*"`.
+- Dashboard (`/`) is always in the sidebar for every role and needs no permission. It is each
+  user's core analytics of their own functions: one page, with widgets and numbers filtered by
+  the user's permissions; the API returns only data that user may see.
 
 ## i18n (next-intl)
 - No hard-coded UI text. Every label goes in `messages/en.json` and is read with
@@ -76,6 +87,43 @@ docs/
 - Default and fallback locale is English (`en`). The locale comes from the `NEXT_LOCALE` cookie;
   no locale in URLs.
 - Add a language: add its code to `locales` in `src/i18n/config.ts`, then add `messages/<code>.json`.
+
+## Data flow (ADR-002, ADR-003)
+- Page (Server Component) → feature `data.ts` → `lib/api/server.ts` → API, with the caller's
+  identity. The page prefetches into TanStack Query and wraps the view in `HydrationBoundary`.
+- Client components → `useQuery`/`useMutation` (feature `queries.ts` / `actions.ts`) →
+  `/api/*` proxy (`app/api/[...path]/route.ts`) → API. The browser never calls the API directly.
+- Mutations return an `ActionResult`; field errors map to the form, rule conflicts to a toast;
+  success invalidates the feature's query keys (`api.ts › <feature>Keys`).
+- `api.ts` holds the API DTOs and maps them to UI types (`types.ts`); `schema.ts` (Zod) mirrors
+  server validation. API errors are RFC 9457 problem details with a stable `code`.
+- Session: `getSession()` loads `GET /me` (with the session token) in the shell layout → `SessionProvider` →
+  `useSession()` / `useCan(permission)`. Hiding actions is UX only; the API checks every call.
+
+## Sign-in and session (ADR-003 R3)
+- Staff sign in at `/login` with an account (demo dropdown) or work email, plus password; the API
+  takes email + password either way. Seeded and invited users get
+  `DEFAULT_USER_PASSWORD` (12345678 in the demo). Passwords are stored only as scrypt hashes
+  (`packages/base/src/access/password.ts`); never log them.
+- Demo mode (default): `/login` has an account dropdown of the seeded staff and a short
+  "Test login" line with the shared password (`DEMO_LOGIN_PASSWORD`, display only).
+  `DEMO_LOGIN=off`: a work email field instead of the dropdown, and no password hint.
+- The backoffice forwards the last `X-Forwarded-For` hop as the client address (`X-Real-IP` only
+  with `TRUST_X_REAL_IP=true`).
+- `POST /auth/login` (rate limited per account and per account + client: `LOGIN_ACCOUNT_RATE_LIMIT`,
+  `LOGIN_RATE_LIMIT`; the forwarded address counts only with `INTERNAL_PROXY_SECRET`, at least 32
+  characters and the same value in both apps) returns a JWT signed with `AUTH_SECRET`
+  (8 h). The backoffice keeps it in the httpOnly `wb_session` cookie; only its server sends it as
+  `Authorization: Bearer` (`lib/api/server.ts`, the `/api/*` proxy, server actions).
+- The `/api/*` proxy only forwards allowlisted areas (`PROXIED` in `app/api/[...path]/route.ts`:
+  `me`, `users`, `roles`, `permissions`; add a new feature's area there), never `auth/*`, and
+  POST/PATCH need a same-origin `Origin` and a JSON body (CSRF). Money stays a decimal string in the UI too (`features/users-roles/money.ts`).
+- `src/proxy.ts` sends visitors without the cookie to `/login` (307); the shell layout redirects
+  when the token is expired or the user was deactivated; the API verifies every token.
+- Out of scope for the MVP: SSO/MFA via the WhiteBank identity module (PRD LND-PLT-001),
+  password change and reset, forcing a new password on first sign-in.
+- Seeded accounts and fixed UUIDs: `packages/base/src/access/seed.ts` (the sign-in dropdown lists
+  them from `apps/backoffice/src/lib/api/identity.ts`; invited users are not in the dropdown).
 
 ## UI: shadcn/ui
 - All shared components are shadcn/ui (Radix, `radix-nova` style) in `packages/ui`.
@@ -98,13 +146,19 @@ docs/
 | Task | Command |
 |---|---|
 | Install | `pnpm install` |
-| Dev (all) | `pnpm dev` (api :3000, Swagger at `/docs`; backoffice :3001) |
+| First run | `cp apps/api/.env.example apps/api/.env` and set `AUTH_SECRET` (`openssl rand -hex 32`), `cp apps/backoffice/.env.example apps/backoffice/.env.local`, create DBs `whitebank_lending` and `whitebank_lending_test`, then `pnpm db:setup` |
+| Dev (all) | `pnpm dev` (api :3000, Swagger at `/docs` when `SWAGGER_ENABLED=true`, never in production; backoffice :3001) |
+| Database | `pnpm --filter @whitebank/api db:migrate` / `db:revert` / `db:seed` (seed is idempotent) |
+| API e2e tests | `pnpm test:e2e` (uses `TEST_DATABASE_URL`; wipes that DB each run) |
 | One app | `pnpm --filter @whitebank/api dev` |
 | Build / test / lint / types | `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck` |
 | Validate a change | `pnpm exec openspec validate <id>` |
 
-Tests: Jest in `apps/api`, Vitest in `apps/backoffice`. Packages get Jest when they get code.
-Formatting: Prettier in `apps/api` and `apps/backoffice` (`pnpm --filter <app> format`).
+Tests: Jest in `apps/api` (unit; e2e against Postgres in `test/`), Vitest in `apps/backoffice` (logic in node; components with
+Testing Library: add `// @vitest-environment jsdom` and render via `src/test/render.tsx`).
+`packages/core` and `packages/base` have Jest unit tests (`src/**/*.spec.ts`).
+Lint and formatting: ESLint and Prettier in every app and package (`pnpm lint`; format one
+workspace with `pnpm --filter <name> format`).
 
 ## Working process
 1. Read the spec and the module's code.
@@ -133,6 +187,12 @@ Branch, commit and PR title use three different formats. Do not mix them.
 | `test` | tests only | `test/approval-limit-breach` |
 
 ### Commits
+**Agents do not commit when a task is done.** Leave the changes uncommitted in the working
+tree so the developer can review the diff first (`git status`, `git diff`). Commit only when
+the developer asks, and then use the format below. Creating a branch for the work is fine.
+After reporting the finished task, **stop and wait for instructions**: do not start the next
+task or workflow step (review, archive, merge, push) on your own.
+
 Conventional Commits: `<type>(<scope>): <summary>`.
 - Types: as for branches, plus `perf`, `build`, `ci`.
 - Scope is where the change lives: `api`, `backoffice`, `ui`, `core`, `contracts`, `base`,

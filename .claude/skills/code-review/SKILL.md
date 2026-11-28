@@ -12,7 +12,7 @@ Diff: `git diff main...HEAD`. Cite the rule behind every finding.
 - UI: shared components come from shadcn/ui in packages/ui; no other UI library.
 - Decisions: nothing breaks an accepted rule in docs/adr/.
 - Security: input validated, access checked on the backend, no secrets in logs.
-- Errors: <to be defined in an ADR>
+- Errors: RFC 9457 problem details per ADR-003 (stable `code`, field `errors`)
 - Tests: real assertions, nothing skipped or weakened.
 - Git: branch name, commit messages (`git log main..HEAD`) and PR title follow AGENTS.md
   "Branches, commits and PRs".

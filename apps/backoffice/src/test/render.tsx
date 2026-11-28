@@ -1,0 +1,62 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, type RenderOptions } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement, ReactNode } from "react";
+
+import { SessionProvider } from "@/lib/session/provider";
+import type { Session } from "@/lib/session/types";
+import { TooltipProvider } from "@whitebank/ui/components/tooltip";
+import messages from "../../messages/en.json";
+
+export const sessions = {
+  leo: {
+    id: "u-leo",
+    name: "Leo Santiago",
+    email: "leo.santiago@whitebank.test",
+    roleKey: "tenantAdmin",
+    permissions: [
+      "users.view",
+      "users.manage",
+      "roles.view",
+      "roles.manage",
+      "permissions.view",
+      "reports.view",
+    ],
+  },
+  viewer: {
+    id: "u-viewer",
+    name: "Read Only",
+    email: "viewer@whitebank.test",
+    roleKey: "approver",
+    permissions: ["users.view", "roles.view"],
+  },
+  paolo: {
+    id: "u-paolo",
+    name: "Paolo Tan",
+    email: "paolo.tan@whitebank.test",
+    roleKey: "loanOfficer",
+    permissions: ["application.create", "referral.review", "terms.recommend"],
+  },
+} satisfies Record<string, Session>;
+
+type Options = RenderOptions & { session?: Session | null };
+
+/** Renders with the app's providers: messages, a fresh query cache, the session, tooltips. */
+export function renderWithProviders(
+  ui: ReactElement,
+  { session = sessions.leo, ...options }: Options = {},
+) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function Providers({ children }: { children: ReactNode }) {
+    return (
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Manila">
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider session={session}>
+            <TooltipProvider>{children}</TooltipProvider>
+          </SessionProvider>
+        </QueryClientProvider>
+      </NextIntlClientProvider>
+    );
+  }
+  return { queryClient, ...render(ui, { wrapper: Providers, ...options }) };
+}

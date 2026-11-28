@@ -3,6 +3,8 @@ import { Geist_Mono, Inter } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { QueryProvider } from "@/lib/query/provider";
+import { Toaster } from "@whitebank/ui/components/sonner";
 import { TooltipProvider } from "@whitebank/ui/components/tooltip";
 import { cn } from "@whitebank/ui/lib/utils";
 import "./globals.css";
@@ -29,7 +31,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full">
         <NextIntlClientProvider>
-          <TooltipProvider>{children}</TooltipProvider>
+          <QueryProvider>
+            <TooltipProvider>{children}</TooltipProvider>
+          </QueryProvider>
+          <Toaster position="top-center" />
         </NextIntlClientProvider>
       </body>
     </html>
