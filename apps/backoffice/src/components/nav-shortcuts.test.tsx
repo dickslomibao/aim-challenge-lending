@@ -7,6 +7,7 @@ import { NewApplicationProvider } from "@/features/applications/components/new-a
 import { installFakeApplicationsApi } from "@/features/applications/test-api";
 import { SidebarProvider } from "@whitebank/ui/components/sidebar";
 import messages from "../../messages/en.json";
+import type { Session } from "@/lib/session/types";
 import { renderWithProviders, sessions } from "../test/render";
 import { NavShortcuts } from "./nav-shortcuts";
 
@@ -16,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 
-const renderShortcuts = (session = sessions.paolo) =>
+const renderShortcuts = (session: Session = sessions.paolo) =>
   renderWithProviders(
     <NewApplicationProvider>
       <SidebarProvider>
@@ -41,10 +42,15 @@ describe("Sidebar shortcuts", () => {
   });
 
   it("hides New application from users who cannot create applications", () => {
-    renderShortcuts(sessions.lara);
+    renderShortcuts(sessions.rina);
     expect(
       screen.queryByRole("button", { name: messages.nav.shortcuts.newApplication }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: messages.nav.shortcuts.myQueue })).toBeInTheDocument();
+  });
+
+  it("No shortcuts: the group is not shown to Leo", () => {
+    renderShortcuts(sessions.leo);
+    expect(screen.queryByText(messages.nav.groups.shortcuts)).not.toBeInTheDocument();
   });
 });

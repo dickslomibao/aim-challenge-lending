@@ -1,7 +1,7 @@
 # WhiteBank Lending - Agent Guide
 
 Staff web app for one bank's loan journey (application, decision, approval, booking)
-and its configuration (users, roles, approval matrix). pnpm + Turborepo monorepo.
+and its configuration (users, roles, products, decisioning, simulators). pnpm + Turborepo monorepo.
 Product brief: `docs/challenge-instructions/` (PRD, prototype, challenge mechanics). It is
 gitignored (challenge material), so it exists only on machines that have it locally. Read it
 only when the task needs it; if it is missing, ask for the relevant excerpt.
@@ -50,10 +50,10 @@ docs/
 | Swagger setup | `apps/api/src/swagger.ts` (`SWAGGER_ENABLED`, ADR-003 R6) |
 | Migration CLI and seed runner | `apps/api/src/data-source.ts`, `apps/api/src/seed.ts` |
 | Staff page (work queues, applications, approvals, ops) | `apps/backoffice/src/app/(shell)/<route>/` |
-| Configuration page (users and roles, approval matrix, tenant settings) | `apps/backoffice/src/app/(shell)/configuration/<screen>/` |
+| Configuration page (e.g. users and roles, products) | `apps/backoffice/src/app/(shell)/configuration/<screen>/` |
 | Page outside the shell (e.g. login) | `apps/backoffice/src/app/<route>/` |
 | Shell layout (sidebar + top bar) | `apps/backoffice/src/app/(shell)/layout.tsx`, `src/components/app-sidebar.tsx` |
-| Sidebar sections and items | `apps/backoffice/src/config/navigation.ts` + labels in `messages/*.json` |
+| Sidebar sections and items | `apps/backoffice/src/config/navigation.ts` + labels in `messages/*.json`; each item names the permission its page checks and is shown only to holders (list only built screens) |
 | Brand mark (logo) | `apps/backoffice/src/components/brand/whitebank-mark.tsx` |
 | UI text (any language) | `apps/backoffice/messages/<locale>.json` |
 | Supported languages, default language | `apps/backoffice/src/i18n/config.ts` |

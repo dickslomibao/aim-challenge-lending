@@ -35,10 +35,8 @@
       "originationFunnel": "Origination funnel",
       "auditLog": "Audit log",
       "products": "Products",
-      "approvalMatrix": "Approval matrix",
       "decisioning": "Decisioning",
       "usersRoles": "Users and roles",
-      "tenantSettings": "Tenant settings and modules",
       "simulatedServices": "Simulated services"
     },
     "shortcuts": {

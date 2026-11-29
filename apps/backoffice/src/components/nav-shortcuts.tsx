@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { navItemClass } from "@/components/nav-styles";
-import { shortcuts } from "@/config/navigation";
+import { visibleShortcuts } from "@/config/navigation";
 import { useNewApplication } from "@/features/applications/components/new-application-provider";
+import { useSession } from "@/lib/session/provider";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -15,11 +16,13 @@ import {
   SidebarMenuItem,
 } from "@whitebank/ui/components/sidebar";
 
-/** sidebar-07 "Projects" pattern: flat quick links, hidden in the icon rail. */
+/** sidebar-07 "Projects" pattern: flat quick links by permission, hidden in the icon rail. */
 export function NavShortcuts() {
   const t = useTranslations("nav");
   const pathname = usePathname();
   const openNewApplication = useNewApplication();
+  const shortcuts = visibleShortcuts(useSession()?.permissions ?? []);
+  if (shortcuts.length === 0) return null;
 
   return (
     <SidebarGroup className="group-data-[collapsible=icon]:hidden">

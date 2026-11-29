@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@whitebank/ui/components/sidebar";
@@ -85,5 +86,38 @@ describe("Sidebar badges: next-step counts", () => {
     renderNav(sessions.leo);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("next-step-count")).not.toBeInTheDocument();
+  });
+});
+
+describe("Sidebar links by permission", () => {
+  it("Loan officer: Paolo has no Oversight group and only Products under Configuration", async () => {
+    installCounts({});
+    renderNav(sessions.paolo);
+    expect(screen.getByText(messages.nav.groups.operations)).toBeInTheDocument();
+    expect(screen.queryByText(messages.nav.groups.oversight)).not.toBeInTheDocument();
+    expect(screen.getByText(messages.nav.groups.administration)).toBeInTheDocument();
+    expect(screen.queryByText(messages.nav.items.usersRoles)).not.toBeInTheDocument();
+  });
+
+  it("Tenant admin: Leo has no Operations group and Configuration without the removed screens", async () => {
+    installCounts({});
+    renderNav(sessions.leo);
+    expect(screen.getByRole("link", { name: messages.nav.items.dashboard })).toBeInTheDocument();
+    expect(screen.queryByText(messages.nav.groups.operations)).not.toBeInTheDocument();
+    expect(screen.getByText(messages.nav.groups.oversight)).toBeInTheDocument();
+    expect(screen.queryByText(/Approval matrix|Tenant settings/)).not.toBeInTheDocument();
+    // Configuration links: opening the section lists exactly the four built screens.
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: messages.nav.sections.configuration }));
+    const items = messages.nav.items;
+    for (const label of [
+      items.products,
+      items.decisioning,
+      items.usersRoles,
+      items.simulatedServices,
+    ])
+      expect(await screen.findByRole("link", { name: label })).toBeInTheDocument();
+    expect(screen.queryByText(/Approval matrix|Tenant settings/)).not.toBeInTheDocument();
   });
 });

@@ -7,7 +7,12 @@ import { useTranslations } from "next-intl";
 import { ChevronRightIcon } from "lucide-react";
 
 import { dashboardHoverClass, navItemClass, navSectionActiveClass } from "@/components/nav-styles";
-import { dashboard, navigation, type NavItemKey, type NavSection } from "@/config/navigation";
+import {
+  dashboard,
+  visibleNavigation,
+  type NavItemKey,
+  type NavSection,
+} from "@/config/navigation";
 import { nextStepsQuery, type NextStepCounts } from "@/features/applications/queries";
 import { hasNextSteps } from "@/features/applications/types";
 import { useSession } from "@/lib/session/provider";
@@ -66,11 +71,13 @@ function useNextSteps(): Partial<Record<NavItemKey, number>> {
   return data ?? {};
 }
 
-/** sidebar-07 "Platform" pattern: labelled groups of collapsible sections. */
+/** sidebar-07 "Platform" pattern: labelled groups of collapsible sections, by permission. */
 export function NavMain() {
   const t = useTranslations("nav");
   const pathname = usePathname();
   const counts = useNextSteps();
+  const session = useSession();
+  const navigation = visibleNavigation(session?.permissions ?? []);
   const countLabel = (count: number) => t("nextStepCount", { count });
 
   const sectionHasActive = (section: NavSection) =>
