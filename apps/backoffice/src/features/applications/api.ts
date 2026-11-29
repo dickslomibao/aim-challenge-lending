@@ -10,6 +10,10 @@ import {
   type DecisionSource,
   type Disclosure,
   type HistoryAction,
+  type InfoItem,
+  type InfoRequest,
+  type Recommendation,
+  infoItems,
   signatureChannels,
   type SignatureChannel,
 } from "./types";
@@ -17,7 +21,10 @@ import {
 /** Shapes returned by the API (packages/base ApplicationsService). */
 export type ApplicantDto = Applicant;
 export type ApplicationSummaryDto = ApplicationSummary;
-export type ApplicationDetailDto = Omit<ApplicationSummary, "applicant" | "product" | "booking"> & {
+export type ApplicationDetailDto = Omit<
+  ApplicationSummary,
+  "applicant" | "product" | "booking" | "recommendation"
+> & {
   applicant: Applicant;
   product: { code: string; name: string; version: number };
   purpose: string;
@@ -32,6 +39,9 @@ export type ApplicationDetailDto = Omit<ApplicationSummary, "applicant" | "produ
   offer: Disclosure | null;
   agreement: Agreement | null;
   booking: Booking | null;
+  recommendation: Recommendation | null;
+  recommendations: Recommendation[];
+  infoRequests: InfoRequest[];
   decision: {
     outcome: DecisionOutcome;
     score: number | null;
@@ -59,6 +69,12 @@ export type ApplicationDetailDto = Omit<ApplicationSummary, "applicant" | "produ
       signerName?: string;
       channel?: string;
       to?: string | null;
+      note?: string;
+      verifiedMonthlyIncome?: string;
+      reasonCode?: string;
+      items?: string[];
+      automatic?: boolean;
+      amount?: string | null;
       disbursementAccount?: string;
       accountNumber?: string;
       disbursementReference?: string;
@@ -73,6 +89,7 @@ export const applicationsKeys = {
   detail: (id: string) => [...applicationsKeys.all, "detail", id] as const,
   closing: (list: string) => [...applicationsKeys.all, "closing", list] as const,
   nextSteps: () => [...applicationsKeys.all, "next-steps"] as const,
+  reviewReasons: () => [...applicationsKeys.all, "review-reasons"] as const,
   applicants: () => [...applicationsKeys.all, "applicants"] as const,
 };
 
@@ -91,6 +108,7 @@ export const toApplicationDetail = (dto: ApplicationDetailDto): ApplicationDetai
   productVersion: dto.product.version,
   amount: dto.amount,
   tenorMonths: dto.tenorMonths,
+  approvedTerms: dto.approvedTerms,
   createdAt: dto.createdAt,
   purpose: dto.purpose,
   monthlyIncome: dto.monthlyIncome,
@@ -114,6 +132,9 @@ export const toApplicationDetail = (dto: ApplicationDetailDto): ApplicationDetai
   offer: dto.offer,
   agreement: dto.agreement,
   booking: dto.booking,
+  recommendation: dto.recommendation,
+  recommendations: dto.recommendations,
+  infoRequests: dto.infoRequests,
   // Actions from a newer API are dropped rather than shown as raw keys.
   history: dto.history.flatMap((e) =>
     isAction(e.action)
@@ -123,17 +144,29 @@ export const toApplicationDetail = (dto: ApplicationDetailDto): ApplicationDetai
             actor: e.actor,
             action: e.action,
             outcome: isOutcome(e.detail.outcome) ? e.detail.outcome : null,
-            reasonCodes: e.detail.reasonCodes ?? [],
+            // A recommendation carries one reason code; the decision carries a list.
+            reasonCodes: e.detail.reasonCodes ?? (e.detail.reasonCode ? [e.detail.reasonCode] : []),
             note:
-              e.action === "sent_for_signature"
+              e.action === "sent_for_signature" || e.action === "recommended"
                 ? null
-                : (e.detail.accountNumber ??
-                  e.detail.disbursementAccount ??
+                : (e.detail.note ??
+                  e.detail.accountNumber ??
                   e.detail.envelopeId ??
                   e.detail.reason ??
                   null),
             // Older signed events have no signer name: the borrower is the applicant.
+            account: e.detail.disbursementAccount ?? null,
             signer: e.action === "signed" ? (e.detail.signerName ?? dto.applicant.name) : null,
+            automatic: e.detail.automatic === true,
+            items: (e.detail.items ?? []).filter((i): i is InfoItem =>
+              infoItems.some((k) => k === i),
+            ),
+            amount:
+              e.action === "info_received"
+                ? (e.detail.verifiedMonthlyIncome ?? null)
+                : e.action === "recommended"
+                  ? (e.detail.amount ?? null)
+                  : null,
             delivery: isChannel(e.detail.channel)
               ? { channel: e.detail.channel, to: e.detail.to ?? null }
               : null,

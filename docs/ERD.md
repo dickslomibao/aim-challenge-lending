@@ -294,7 +294,8 @@ rule set v1 on 28 Nov 2026, Maria scores 746 (A, auto-approve) and Joel 610 (C, 
 ## Applications
 
 Source of truth: `packages/base/src/migrations/1764600000000-create-applications.ts` and
-`1764700000000-create-bookings.ts` and `1764710000000-add-signature-delivery.ts`, the
+`1764700000000-create-bookings.ts`, `1764710000000-add-signature-delivery.ts` and
+`1764720000000-create-recommendations.ts`, the
 applicants seed in `packages/base/src/applicants/seed.ts`, and the decision engine in
 `packages/base/src/decisioning/decide.ts` (a pure function over the stored inputs and a rule set).
 Submitting validates the request, calls the bureau, KYC/AML and core customer simulators (each
@@ -304,6 +305,8 @@ signed agreement, and booking with maker-checker opens the loan account in core 
 
 Status after the decision: `approved → signed → booking_requested → booked`, with
 `booking_failed` when core is down (a checker releases it again with the same idempotency key).
+A referred case goes `referred → recommended → approved | declined` (an approver's Return sends
+it back to `referred`, keeping that recommendation round and its reason); an approved recommendation's terms then flow into signing and booking.
 
 ```mermaid
 erDiagram
@@ -318,6 +321,9 @@ erDiagram
   APPLICATIONS ||--o| LOAN_AGREEMENTS : "signed as"
   APPLICATIONS ||--o| BOOKINGS : "booked by"
   USERS ||--o{ BOOKINGS : "requested_by (maker), checked_by (checker)"
+  APPLICATIONS ||--o| RECOMMENDATIONS : "reviewed as"
+  REASON_CODES ||--o{ RECOMMENDATIONS : "reason_code"
+  USERS ||--o{ RECOMMENDATIONS : "recommended_by (officer), decided_by (approver)"
 
   APPLICANTS {
     uuid id PK "fixed seed ids"
@@ -327,6 +333,7 @@ erDiagram
     text employer
     text email "synthetic, for the signing link"
     text mobile "synthetic, for the SMS link"
+    text disbursement_account "the borrower's chosen account, booking pays out to it"
   }
   APPLICATIONS {
     uuid id PK
@@ -342,7 +349,7 @@ erDiagram
     boolean consent_data_processing
     text consent_terms_version
     timestamptz consented_at
-    text status "approved | referred | declined | signed | booking_requested | booking_failed | booked"
+    text status "approved | referred | declined | recommended | signed | booking_requested | booking_failed | booked"
     uuid created_by FK
     timestamptz created_at
     uuid submit_key "unique with created_by"
@@ -370,7 +377,7 @@ erDiagram
     uuid application_id FK
     timestamptz at
     uuid actor_id FK "null = system"
-    text action "submitted | decided | sent_for_signature | signed | signature_failed | booking_requested | booking_failed | booked"
+    text action "submitted | decided | info_requested | info_received | recommended | approval_approved | approval_declined | approval_returned | sent_for_signature | signed | signature_failed | booking_requested | booking_failed | booked"
     jsonb detail
   }
   LOAN_AGREEMENTS {
@@ -380,7 +387,7 @@ erDiagram
     text envelope_id
     text certificate "audit certificate"
     timestamptz signed_at
-    uuid sent_by FK
+    uuid sent_by FK "null: sent automatically on approval"
     text channel "email | sms | in_branch"
     text sent_to "address or number, null in branch"
     timestamptz sent_at
@@ -398,15 +405,34 @@ erDiagram
     text failure_reason "outage | timeout"
     timestamptz booked_at
   }
+  RECOMMENDATIONS {
+    uuid id PK
+    uuid application_id FK
+    int round "1, 2, ... unique per application"
+    text outcome "approve | counter_offer | decline"
+    numeric amount "15,2, null for decline"
+    int tenor_months
+    numeric rate "5,2, product rate for the grade"
+    numeric monthly_payment "15,2, add-on"
+    text reason_code FK "type matches the outcome"
+    text note "1-500 chars"
+    uuid recommended_by FK "officer"
+    timestamptz recommended_at
+    text decision "approved | declined | returned, null while pending"
+    uuid decided_by FK "approver, never the recommender"
+    timestamptz decided_at
+    text decision_note
+  }
 ```
 
 | Table | Purpose | Rules (enforced) |
 |---|---|---|
-| `applicants` | Synthetic applicants the officer applies for. | Seeded once (`ON CONFLICT DO NOTHING`). |
+| `applicants` | Synthetic applicants the officer applies for. | Seeded once; the contact fields and the chosen disbursement account fill in on rows that have none. |
 | `applications` | One submitted application; `status` starts as the decision outcome and moves on through signing and booking. | Amount and income > 0; both consents true; status in the list; `UNIQUE (created_by, submit_key)` so a repeated submit returns the first application; `reference` from an owned sequence starting at 1001. Product limits are checked by the API against the published version. |
 | `decisions` | The reproducible decision record: every input read (`inputs`), each rule's result, the score lines, outcome and reason codes, and which sources were unavailable. | One per application; `rate` and `monthly_payment` set if and only if approved. |
 | `application_events` | Activity history (who did what and when). | `action` in the list; `actor_id` null for the system. |
 | `loan_agreements` | The disclosure the borrower accepted and e-signed, with the envelope and audit certificate, and how it was sent (channel, address, time; null for agreements signed before this was recorded). | One per application; booking uses these terms and checks them against the decision. |
+| `recommendations` | One row per recommendation round on a referred case, with the approver's decision. A recommendation inserts the next round; a decision is written once; a Return keeps the round with its reason for return. Rows are never overwritten or deleted. | `UNIQUE (application_id, round)`; terms set if and only if the outcome is not `decline`; `decided_by <> recommended_by`; a returned round has a `decision_note`. Every approval action needs the approver's current limit ≥ the case amount (recommended, or requested for a decline; API, 403 `authority_exceeded`). |
 | `bookings` | The booking in core: maker, checker, disbursement account, core account number, disbursement reference, last failure. Its `id` is the idempotency key on every core call. | One per application; `checked_by <> requested_by`; a booked row has an account number, a disbursement reference and a time. |
 
 ### Statuses explained
@@ -417,10 +443,11 @@ one transaction with its history event.
 | Value | Badge in the backoffice | Means | Set by | Next |
 |---|---|---|---|---|
 | `approved` | Approved | Auto-approved; the disclosure is ready to sign. | System, on submit | `signed` |
-| `referred` | Referred | Needs a person: grey-zone score, a referral rule, or a service was down (manual review). | System, on submit | Review (item 09, not built) |
-| `declined` | Declined | A knockout failed or the score is below 600. Final. | System, on submit | none |
+| `referred` | Referred | Needs a person: grey-zone score, a referral rule, or a service was down (manual review). | System, on submit; an approver's Return | `recommended` |
+| `recommended` | Awaiting approval | The officer recommended approve, counter-offer or decline with a reason; waits for an approver within their limit. | Loan officer (`terms.recommend`) | `approved`, `declined` or `referred` |
+| `declined` | Declined | A knockout failed or the score is below 600, or an approver declined a referred case. Final. | System, on submit; approver | none |
 | `signed` | Signed | Borrower accepted and e-signed; `loan_agreements` holds the exact terms. | Loan officer (`application.create`) | `booking_requested` |
-| `booking_requested` | Booking requested | Checklist passed; the maker gave the disbursement account; waiting for a second person. | Loan operations (`booking.create`) | `booked` or `booking_failed` |
+| `booking_requested` | Booking requested | Checklist passed; the maker confirmed the booking to the borrower's chosen account; waiting for a second person. | Loan operations (`booking.create`) | `booked` or `booking_failed` |
 | `booking_failed` | Booking failed | Core was down or timed out during release. Nothing was booked or paid twice; a checker can retry. | System, on a core failure during the checker's release | `booked` (retry) or `booking_failed` again |
 | `booked` | Disbursed | Loan account opened in core **and** the money disbursed. Final here; core owns the loan from now on. | Loan operations supervisor (`booking.check`, never the maker) | none |
 
@@ -439,7 +466,11 @@ An e-signature failure does not change the status: the case stays `approved` and
 never changes after the application moves on, so the decision can be replayed.
 
 `application_events.action`: `submitted` (officer submitted), `decided` (system; outcome and
-reason codes), `sent_for_signature` (officer; channel and address), `signed` (the borrower, so no
+reason codes), `info_requested` and `info_received` (loan officer; the documents from a fixed list, and the
+verified income on receipt; the application lists each requested document as waiting or received),
+`recommended` (officer; outcome, terms, reason code), `approval_approved`, `approval_declined`,
+`approval_returned` (approver; note for decline and return), `sent_for_signature` (the system
+automatically on approval, or the officer on a retry; channel and address), `signed` (the borrower, so no
 staff actor; envelope id and signer name), `signature_failed` (offer stays approved),
 `booking_requested` (disbursement account), `booking_failed` (reason and step: account or
 disbursement), `booked` (loan account and disbursement reference; shown as "Booked and
@@ -447,7 +478,8 @@ disbursed").
 
 Seed (`seedApplicants`, after the access seed): Maria Santos (born 1990-05-12), Joel Reyes
 (1996-02-20) and Rosa Villanueva (1979-09-03), with synthetic `example.test` emails and
-`+63 917 555 01xx` mobiles (filled in on existing rows that have none), ids `50000000-0000-4000-8000-00000000000{1..3}`,
+`+63 917 555 01xx` mobiles and synthetic disbursement accounts (Maria 001234567890, Joel
+009876543210, Rosa 005551234567; each filled in on existing rows that have none), ids `50000000-0000-4000-8000-00000000000{1..3}`,
 the same ids the simulators answer for. Employers are assumptions. Applications are not seeded.
 
 ## How the API uses it

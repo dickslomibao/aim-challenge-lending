@@ -108,6 +108,23 @@ describe("User form", () => {
     expect(within(panel).getByLabelText(m.form.approvalLimit)).toHaveValue("100,000.00");
   });
 
+  it("Letters never reach the approval limit: ₱ shown, saved as a decimal string", async () => {
+    const user = await setup();
+    await user.click(screen.getByRole("button", { name: "Ben Ocampo" }));
+    const panel = await screen.findByRole("dialog");
+    const limit = within(panel).getByLabelText(m.form.approvalLimit);
+    expect(limit.closest("[data-slot=input-group]")).toHaveTextContent("₱");
+    await user.clear(limit);
+    await user.type(limit, "15o,000x");
+    expect(limit).toHaveValue("15,000");
+    await user.click(within(panel).getByRole("button", { name: m.form.submitEdit }));
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(
+        expect.objectContaining({ body: expect.objectContaining({ approvalLimit: "15000" }) }),
+      ),
+    );
+  });
+
   it("validates on the client before calling the API", async () => {
     const user = await setup();
     await user.click(screen.getByRole("button", { name: m.invite }));

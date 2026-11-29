@@ -18,11 +18,14 @@ import {
 
 import { PageHeader } from "@/components/page-header";
 import { usePeso } from "@/lib/money/format";
-import { useCan } from "@/lib/session/provider";
+import { compareAmounts } from "@/lib/money/money";
+import { useCan, useSession } from "@/lib/session/provider";
 
 import { closingQuery } from "../queries";
 import type { ApplicationSummary, ClosingList } from "../types";
 import { LoadError, NoAccess } from "./access-states";
+import { shownTerms } from "../types";
+import { RevealAccount } from "./step-parts";
 import { StatusBadge } from "./status-badge";
 
 type Column = {
@@ -83,10 +86,62 @@ function useColumns(list: ClosingList): Column[] {
   const amount: Column = {
     key: "amount",
     label: t("columns.amount"),
-    cell: (a) => peso(a.amount),
+    cell: (a) => peso(shownTerms(a).amount),
     end: true,
   };
 
+  const to = useTranslations("applications.outcomes");
+  const limit = useSession()?.authorityLimit ?? null;
+
+  if (list === "queues")
+    return [
+      applicant,
+      amount,
+      {
+        key: "tenor",
+        label: t("columns.tenor"),
+        cell: (a) => ta("tenorMonths", { months: shownTerms(a).tenorMonths }),
+        end: true,
+      },
+      {
+        key: "submitted",
+        label: t("columns.submitted"),
+        cell: (a) => when(a.createdAt),
+      },
+    ];
+  if (list === "approvals")
+    return [
+      applicant,
+      amount,
+      {
+        key: "recommended",
+        label: t("columns.recommended"),
+        cell: (a) =>
+          a.recommendation?.amount
+            ? peso(a.recommendation.amount)
+            : a.recommendation
+              ? to(a.recommendation.outcome)
+              : "—",
+        end: true,
+      },
+      {
+        key: "recommendedBy",
+        label: t("columns.recommendedBy"),
+        cell: (a) => a.recommendation?.by ?? "—",
+      },
+      {
+        key: "withinLimit",
+        label: t("columns.withinLimit"),
+        cell: (a) => {
+          const r = a.recommendation;
+          // The recommended amount, or the requested amount for a decline (as the API).
+          if (limit === null) return t("limit.none");
+          return compareAmounts(r?.amount ?? a.amount, limit) > 0
+            ? t("limit.above")
+            : t("limit.within");
+        },
+      },
+    ];
   if (list === "booking")
     return [
       applicant,
@@ -94,7 +149,7 @@ function useColumns(list: ClosingList): Column[] {
       {
         key: "tenor",
         label: t("columns.tenor"),
-        cell: (a) => ta("tenorMonths", { months: a.tenorMonths }),
+        cell: (a) => ta("tenorMonths", { months: shownTerms(a).tenorMonths }),
         end: true,
       },
       { key: "status", label: t("columns.status"), cell: (a) => <StatusBadge status={a.status} /> },
@@ -124,7 +179,10 @@ function useColumns(list: ClosingList): Column[] {
       {
         key: "to",
         label: t("columns.toAccount"),
-        cell: (a) => <span className="font-mono text-sm">{a.booking?.disbursementAccount}</span>,
+        cell: (a) =>
+          a.booking?.disbursementAccount ? (
+            <RevealAccount account={a.booking.disbursementAccount} />
+          ) : null,
       },
       {
         key: "bookedAt",

@@ -7,7 +7,9 @@ describe("hasNextSteps", () => {
     expect(hasNextSteps(["application.view", "application.create"])).toBe(true);
     expect(hasNextSteps(["application.view", "booking.create"])).toBe(true);
     expect(hasNextSteps(["application.view", "booking.check"])).toBe(true);
-    expect(hasNextSteps(["application.view", "application.approve"])).toBe(false);
+    expect(hasNextSteps(["application.view", "application.approve"])).toBe(true);
+    expect(hasNextSteps(["application.view", "terms.recommend"])).toBe(true);
+    expect(hasNextSteps(["application.view", "referral.review", "reports.view"])).toBe(false);
     expect(hasNextSteps(["booking.check"])).toBe(false);
   });
 });

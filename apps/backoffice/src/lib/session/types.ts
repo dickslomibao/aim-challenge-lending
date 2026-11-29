@@ -5,4 +5,6 @@ export type Session = {
   email: string;
   roleKey: string;
   permissions: string[];
+  /** Current authority limit as a decimal string; null when the user has none. */
+  authorityLimit: string | null;
 };

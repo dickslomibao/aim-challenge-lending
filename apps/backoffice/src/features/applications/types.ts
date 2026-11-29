@@ -7,6 +7,7 @@ export const applicationStatuses = [
   "booking_requested",
   "booking_failed",
   "booked",
+  "recommended",
 ] as const;
 export type ApplicationStatus = (typeof applicationStatuses)[number];
 
@@ -22,6 +23,12 @@ export const historyActions = [
   "booking_failed",
   "booked",
   "sent_for_signature",
+  "info_requested",
+  "info_received",
+  "recommended",
+  "approval_approved",
+  "approval_declined",
+  "approval_returned",
 ] as const;
 export type HistoryAction = (typeof historyActions)[number];
 
@@ -42,7 +49,8 @@ export type Agreement = {
   envelopeId: string;
   certificate: string;
   signedAt: string;
-  sentBy: { id: string; name: string };
+  /** The officer who retried the send; null when the system sent it on approval. */
+  sentBy: { id: string; name: string } | null;
   /** Null for agreements signed before the channel was recorded. */
   channel: SignatureChannel | null;
   sentTo: string | null;
@@ -71,6 +79,8 @@ export type Applicant = {
   employer: string;
   email: string | null;
   mobile: string | null;
+  /** The account the borrower chose for the disbursement; booking pays out to it. */
+  disbursementAccount: string | null;
 };
 
 /** How the disclosure reaches the borrower for e-signature. */
@@ -87,6 +97,68 @@ export type ApplicationSummary = {
   tenorMonths: number;
   createdAt: string;
   booking: BookingSummary | null;
+  /** What was recommended and by whom, while a recommendation exists (Approvals list). */
+  recommendation: { outcome: RecommendationOutcome; amount: string | null; by: string } | null;
+  /** The terms an approver approved; null otherwise. `amount`/`tenorMonths` stay as requested. */
+  approvedTerms: ApprovedTerms | null;
+};
+
+export type ApprovedTerms = { amount: string; tenorMonths: number };
+
+/** What the pages show: the approved terms once approved, else the request. */
+export const shownTerms = (a: {
+  amount: string;
+  tenorMonths: number;
+  approvedTerms: ApprovedTerms | null;
+}): ApprovedTerms => a.approvedTerms ?? { amount: a.amount, tenorMonths: a.tenorMonths };
+
+export const recommendationOutcomes = ["approve", "counter_offer", "decline"] as const;
+export type RecommendationOutcome = (typeof recommendationOutcomes)[number];
+
+/** The officer's recommendation on a referred case and the approver's decision on it. */
+export type Recommendation = {
+  /** 1 for the first recommendation; each one after a Return is the next round. */
+  round: number;
+  outcome: RecommendationOutcome;
+  amount: string | null;
+  tenorMonths: number | null;
+  rate: string | null;
+  monthlyPayment: string | null;
+  reason: { code: string; staff: string };
+  note: string;
+  recommendedBy: { id: string; name: string };
+  recommendedAt: string;
+  decision: "approved" | "declined" | "returned" | null;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+};
+
+/** Documents a loan officer can request on a referred case (F2 step 3); no files are uploaded. */
+export const infoItems = [
+  "bank_statements_3m",
+  "payslips_3m",
+  "employment_certificate",
+  "valid_id",
+  "proof_of_billing",
+  "income_tax_return",
+] as const;
+export type InfoItem = (typeof infoItems)[number];
+
+/** One requested document and whether it has arrived. */
+export type InfoRequest = {
+  item: InfoItem;
+  requestedAt: string;
+  requestedBy: { id: string; name: string };
+  receivedAt: string | null;
+  receivedBy: { id: string; name: string } | null;
+};
+
+/** A reason code the officer can give with a recommendation. */
+export type ReviewReason = {
+  code: string;
+  type: "override" | "counterOffer" | "decline";
+  staff: string;
 };
 
 /** The booking as the closing work lists show it (names, not ids). */
@@ -106,6 +178,8 @@ export const closingLists = {
   booking: ["signed", "booking_requested"],
   disbursements: ["booked"],
   exceptions: ["booking_failed"],
+  queues: ["referred"],
+  approvals: ["recommended"],
 } as const satisfies Record<string, readonly ApplicationStatus[]>;
 export type ClosingList = keyof typeof closingLists;
 
@@ -148,13 +222,24 @@ export type HistoryEntry = {
   reasonCodes: string[];
   /** Failure reason, envelope, account or disbursement reference, when the event has one. */
   note: string | null;
+  /** The disbursement account of a booking request, shown masked. */
+  account: string | null;
   /** Who signed (the borrower), for a signed event. */
   signer: string | null;
   /** How it was sent, for a sent-for-signature event. */
   delivery: { channel: SignatureChannel; to: string | null } | null;
+  /** Verified income (information received) or recommended amount, when the event has one. */
+  amount: string | null;
+  /** Documents requested or received, for the information events. */
+  items: InfoItem[];
+  /** True when the system did it on approval (e-signature sends). */
+  automatic: boolean;
 };
 
-export type ApplicationDetail = Omit<ApplicationSummary, "applicant" | "booking"> & {
+export type ApplicationDetail = Omit<
+  ApplicationSummary,
+  "applicant" | "booking" | "recommendation"
+> & {
   applicant: Applicant;
   productVersion: number;
   purpose: string;
@@ -165,6 +250,11 @@ export type ApplicationDetail = Omit<ApplicationSummary, "applicant" | "booking"
   offer: Disclosure | null;
   agreement: Agreement | null;
   booking: Booking | null;
+  recommendation: Recommendation | null;
+  /** Every round, oldest first; returned rounds keep their reason for return. */
+  recommendations: Recommendation[];
+  /** Documents requested from the borrower and whether each has arrived. */
+  infoRequests: InfoRequest[];
   history: HistoryEntry[];
 };
 
@@ -173,7 +263,14 @@ export type StepResult =
   | { ok: true }
   | {
       ok: false;
-      reason: "validation" | "forbidden" | "makerChecker" | "conflict" | "unavailable" | "unknown";
+      reason:
+        | "validation"
+        | "forbidden"
+        | "makerChecker"
+        | "authority"
+        | "conflict"
+        | "unavailable"
+        | "unknown";
       fieldErrors?: { field: string; code: string }[];
     };
 
@@ -187,10 +284,22 @@ export type CreateResult =
     };
 
 /** Cases waiting for the signed-in user, keyed by sidebar item (`nav.items.*`). */
-export type NextStepCounts = { applications: number; booking: number; bookingExceptions: number };
+export type NextStepCounts = {
+  applications: number;
+  booking: number;
+  bookingExceptions: number;
+  workQueues: number;
+  approvals: number;
+};
 
 /** Permissions that can leave a case waiting for this user (the sidebar counts follow them). */
-export const nextStepPermissions = ["application.create", "booking.create", "booking.check"];
+export const nextStepPermissions = [
+  "application.create",
+  "booking.create",
+  "booking.check",
+  "terms.recommend",
+  "application.approve",
+];
 
 /** True when the user can see applications and act on at least one step. */
 export const hasNextSteps = (permissions: readonly string[]) =>

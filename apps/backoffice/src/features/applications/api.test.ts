@@ -40,7 +40,8 @@ describe("toApplicationDetail", () => {
       ["booked", "LN-00000001"],
     ]);
     expect(detail.history[2]).toMatchObject({
-      actor: { name: "Paolo Tan" },
+      actor: null,
+      automatic: true,
       delivery: { channel: "email", to: "maria.santos@example.test" },
     });
     expect(detail.history[3]).toMatchObject({ actor: null, signer: "Maria Santos" });

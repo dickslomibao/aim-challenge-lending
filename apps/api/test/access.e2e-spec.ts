@@ -163,6 +163,15 @@ describe('Access API (e2e)', () => {
         roleKey: 'tenantAdmin',
       });
       expect(res.body.permissions).toContain('users.manage');
+      expect(res.body.authorityLimit).toBeNull();
+    });
+
+    it("Approver's limit: GET /me returns the current authority limit", async () => {
+      const benMe = await http().get('/me').set(as(ben)).expect(200);
+      expect(benMe.body.permissions).toContain('application.approve');
+      expect(benMe.body.authorityLimit).toBe('100000.00');
+      const paoloMe = await http().get('/me').set(as(paolo)).expect(200);
+      expect(paoloMe.body.authorityLimit).toBeNull();
     });
 
     it('answers client mistakes with their own problem code, not 500', async () => {

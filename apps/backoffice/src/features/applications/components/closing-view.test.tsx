@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../../messages/en.json";
 import { renderWithProviders, sessions } from "../../../test/render";
 import {
+  joelRecommended,
   joelReferred,
   mariaApproved,
   mariaBooked,
@@ -29,6 +30,7 @@ const rows = [
   { ...mariaRequested, id: "a-4", reference: "APP-1004" },
   { ...mariaBooked, id: "a-5", reference: "APP-1005" },
   { ...mariaBookingFailed, id: "a-6", reference: "APP-1006" },
+  { ...joelRecommended, id: "a-7", reference: "APP-1007" },
 ].map(toSummaryDto);
 
 /** GET /applications?status=… filtered like the API. */
@@ -73,7 +75,17 @@ describe("Closing and booking", () => {
     const row = await screen.findByTestId("closing-row-APP-1005");
     expect(row).toHaveTextContent("LN-00000001");
     expect(row).toHaveTextContent("DSB-00000001");
+    // The destination account is masked; the eye shows it without opening the row.
+    expect(row).toHaveTextContent("****7890");
+    expect(row).not.toHaveTextContent("001234567890");
+    push.mockClear();
+    await userEvent
+      .setup()
+      .click(
+        within(row).getByRole("button", { name: messages.applications.nextStep.account.show }),
+      );
     expect(row).toHaveTextContent("001234567890");
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("Booking exceptions shows the reason and where it failed; a row opens the case", async () => {
@@ -85,6 +97,35 @@ describe("Closing and booking", () => {
     expect(row).toHaveTextContent("Marco Bautista · Lara Gomez");
     await userEvent.setup().click(row);
     expect(push).toHaveBeenCalledWith("/applications/a-6");
+  });
+
+  it("Approvals list: Joel's ₱120,000 recommendation by Paolo, within Rina's limit", async () => {
+    const { fetchMock } = installList();
+    renderWithProviders(<ClosingView list="approvals" />, { session: sessions.rina });
+    const row = await screen.findByTestId("closing-row-APP-1007");
+    expect(row).toHaveTextContent("₱120,000");
+    expect(row).toHaveTextContent("Paolo Tan");
+    expect(row).toHaveTextContent(m.limit.within);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/applications?status=recommended",
+      expect.anything(),
+    );
+    await userEvent.setup().click(row);
+    expect(push).toHaveBeenCalledWith("/applications/a-7");
+  });
+
+  it("marks a recommendation above Ben's limit", async () => {
+    installList();
+    renderWithProviders(<ClosingView list="approvals" />, { session: sessions.ben });
+    expect(await screen.findByTestId("closing-row-APP-1007")).toHaveTextContent(m.limit.above);
+  });
+
+  it("Work queues lists referred cases", async () => {
+    const { fetchMock } = installList();
+    renderWithProviders(<ClosingView list="queues" />, { session: sessions.paolo });
+    expect(await screen.findByTestId("closing-row-APP-1002")).toHaveTextContent("Joel Reyes");
+    expect(screen.queryByTestId("closing-row-APP-1007")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/applications?status=referred", expect.anything());
   });
 
   it("says when a list is empty", async () => {

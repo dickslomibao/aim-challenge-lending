@@ -26,6 +26,7 @@ import { applicationsQuery } from "../queries";
 import type { ApplicationSummary } from "../types";
 import { LoadError, NoAccess } from "./access-states";
 import { useNewApplication } from "./new-application-provider";
+import { shownTerms } from "../types";
 import { StatusBadge } from "./status-badge";
 
 /**
@@ -119,9 +120,11 @@ function ApplicationsTable({ applications }: { applications: ApplicationSummary[
               </TableCell>
               <TableCell className="font-medium">{a.applicant.name}</TableCell>
               <TableCell>{a.product.name}</TableCell>
-              <TableCell className="text-right tabular-nums">{peso(a.amount)}</TableCell>
               <TableCell className="text-right tabular-nums">
-                {t("tenorMonths", { months: a.tenorMonths })}
+                {peso(shownTerms(a).amount)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {t("tenorMonths", { months: shownTerms(a).tenorMonths })}
               </TableCell>
               <TableCell>
                 <StatusBadge status={a.status} />

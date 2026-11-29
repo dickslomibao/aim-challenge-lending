@@ -9,7 +9,7 @@ import {
   type ApplicationDetailDto,
   type ApplicationSummaryDto,
 } from "./api";
-import { closingLists, type ClosingList, type NextStepCounts } from "./types";
+import { closingLists, type ClosingList, type NextStepCounts, type ReviewReason } from "./types";
 
 export type { NextStepCounts } from "./types";
 
@@ -49,4 +49,11 @@ export const nextStepsQuery = queryOptions({
   queryKey: applicationsKeys.nextSteps(),
   queryFn: () => apiClient<NextStepCounts>("/applications/next-steps"),
   refetchInterval: 30_000,
+});
+
+/** Reason codes for the recommendation form (users with `terms.recommend`). */
+export const reviewReasonsQuery = queryOptions({
+  queryKey: applicationsKeys.reviewReasons(),
+  queryFn: () => apiClient<ReviewReason[]>("/applications/review-reasons"),
+  staleTime: Infinity,
 });

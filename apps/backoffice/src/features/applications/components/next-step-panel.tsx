@@ -1,10 +1,8 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import {
   AlertDialog,
@@ -18,8 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@whitebank/ui/components/alert-dialog";
 import { Button } from "@whitebank/ui/components/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@whitebank/ui/components/field";
-import { Input } from "@whitebank/ui/components/input";
+import { Field, FieldDescription, FieldLabel } from "@whitebank/ui/components/field";
 import {
   Select,
   SelectContent,
@@ -32,16 +29,23 @@ import { usePeso } from "@/lib/money/format";
 import { useCan, useSession } from "@/lib/session/provider";
 
 import { releaseBooking, requestBooking, sendForSignature } from "../actions";
-import { applicationsKeys } from "../api";
+import { ApprovalStep, ReviewStep } from "./review-steps";
+import {
+  Confirm,
+  FORM_DIALOG,
+  Facts,
+  MaskedAccount,
+  RevealAccount,
+  StepColumns,
+  useStep,
+  useWhen,
+} from "./step-parts";
 import {
   signatureChannels,
   type ApplicationDetail,
   type Disclosure,
   type SignatureChannel,
-  type StepResult,
 } from "../types";
-
-const ACCOUNT = /^\d{10,16}$/;
 
 /**
  * F1 steps 4–6 on the application page: what happens next and, when the signed-in user may do
@@ -52,7 +56,14 @@ export function NextStepPanel({ application: a }: { application: ApplicationDeta
   const shown =
     a.status === "approved"
       ? a.offer !== null
-      : ["signed", "booking_requested", "booking_failed", "booked"].includes(a.status);
+      : [
+          "referred",
+          "recommended",
+          "signed",
+          "booking_requested",
+          "booking_failed",
+          "booked",
+        ].includes(a.status);
   if (!shown) return null;
   // Once disbursed nothing is left to do here; the panel just shows the loan.
   const title = a.status === "booked" ? t("doneTitle") : t("title");
@@ -70,6 +81,10 @@ export function NextStepPanel({ application: a }: { application: ApplicationDeta
 
 function StepBody({ application: a }: { application: ApplicationDetail }) {
   switch (a.status) {
+    case "referred":
+      return <ReviewStep application={a} />;
+    case "recommended":
+      return <ApprovalStep application={a} />;
     case "approved":
       return a.offer ? <SignStep application={a} offer={a.offer} /> : null;
     case "signed":
@@ -82,32 +97,6 @@ function StepBody({ application: a }: { application: ApplicationDetail }) {
     default:
       return null;
   }
-}
-
-function useWhen() {
-  const format = useFormatter();
-  return (iso: string) =>
-    format.dateTime(new Date(iso), {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Asia/Manila",
-    });
-}
-
-function Facts({ rows, testId }: { rows: [string, ReactNode][]; testId?: string }) {
-  return (
-    <dl
-      className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)]"
-      data-testid={testId}
-    >
-      {rows.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 font-medium break-words tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
 }
 
 function DisclosureFacts({ d, testId }: { d: Disclosure; testId: string }) {
@@ -130,60 +119,6 @@ function DisclosureFacts({ d, testId }: { d: Disclosure; testId: string }) {
   );
 }
 
-/** Runs a step, refreshes the application on success, and shows a toast either way. */
-function useStep(run: () => Promise<StepResult>, onFieldErrors?: (codes: string[]) => void) {
-  const t = useTranslations("applications.nextStep.toast");
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: run,
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: applicationsKeys.all });
-      if (result.ok) return;
-      if (result.reason === "validation" && onFieldErrors) {
-        onFieldErrors(result.fieldErrors?.map((e) => e.code) ?? []);
-        return;
-      }
-      toast.error(t(result.reason));
-    },
-    onError: () => toast.error(t("unknown")),
-  });
-}
-
-function Confirm({
-  trigger,
-  title,
-  description,
-  action,
-  pending,
-  onConfirm,
-}: {
-  trigger: ReactNode;
-  title: string;
-  description: string;
-  action: string;
-  pending: boolean;
-  onConfirm: () => void;
-}) {
-  const t = useTranslations("applications.nextStep");
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction disabled={pending} onClick={onConfirm}>
-            {action}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 function SignStep({
   application: a,
   offer,
@@ -192,24 +127,73 @@ function SignStep({
   offer: Disclosure;
 }) {
   const t = useTranslations("applications.nextStep");
-  const tc = useTranslations("applications.channels");
   const canSend = useCan("application.create");
+  return (
+    <StepColumns
+      title={t("actionsHeader.sign.title")}
+      description={canSend ? t("actionsHeader.sign.description") : undefined}
+      context={<DisclosureFacts d={offer} testId="disclosure" />}
+      actions={
+        <>
+          {/* Sending is automatic on approval; an approved case here means that send failed. */}
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border bg-warning-soft px-4 py-3 text-sm text-warning"
+            data-testid="sign-failed"
+          >
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p>{t("sign.failed", { name: a.applicant.name })}</p>
+          </div>
+          {canSend ? (
+            <SignDialog application={a} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("sign.waiting")}</p>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Send for e-signature in a modal: pick how it reaches the borrower (email link, SMS link or in
+ * branch), see where it goes, then send. Each opening starts from the email link.
+ */
+function SignDialog({ application: a }: { application: ApplicationDetail }) {
+  const t = useTranslations("applications.nextStep");
+  const tc = useTranslations("applications.channels");
+  const [open, setOpen] = useState(false);
   const [channel, setChannel] = useState<SignatureChannel>("email");
   const send = useStep(() => sendForSignature(a.id, channel));
   const to =
     channel === "email" ? a.applicant.email : channel === "sms" ? a.applicant.mobile : null;
+  const reset = (next: boolean) => {
+    setOpen(next);
+    if (!next) setChannel("email");
+  };
   return (
-    <>
-      <p className="text-sm text-muted-foreground">{t("sign.intro", { name: a.applicant.name })}</p>
-      <DisclosureFacts d={offer} testId="disclosure" />
-      {canSend ? (
-        <Field className="max-w-sm">
+    <AlertDialog open={open} onOpenChange={reset}>
+      <AlertDialogTrigger asChild>
+        <Button className="w-fit">{t("sign.retry")}</Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className={FORM_DIALOG}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("sign.retryTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("sign.confirmDescription", {
+              name: a.applicant.name,
+              channel: to ? `${tc(channel)}, ${to}` : tc(channel),
+            })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <Field>
           <FieldLabel htmlFor="signature-channel">{t("sign.channel")}</FieldLabel>
           <Select value={channel} onValueChange={(v) => setChannel(v as SignatureChannel)}>
-            <SelectTrigger id="signature-channel" className="w-full">
+            <SelectTrigger id="signature-channel" className="w-full min-w-0">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            {/* Opens below the field at its width, instead of over the modal. */}
+            <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
               {signatureChannels.map((c) => (
                 <SelectItem key={c} value={c}>
                   {tc(c)}
@@ -221,27 +205,21 @@ function SignStep({
             {t(`sign.to.${channel}`, { to: to ?? "—" })}
           </FieldDescription>
         </Field>
-      ) : null}
-      {canSend ? (
-        <Confirm
-          trigger={
-            <Button className="w-fit" disabled={send.isPending}>
-              {send.isPending ? t("sign.sending") : t("sign.action")}
-            </Button>
-          }
-          title={t("sign.confirmTitle")}
-          description={t("sign.confirmDescription", {
-            name: a.applicant.name,
-            channel: to ? `${tc(channel)}, ${to}` : tc(channel),
-          })}
-          action={t("sign.action")}
-          pending={send.isPending}
-          onConfirm={() => send.mutate()}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("sign.waiting")}</p>
-      )}
-    </>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={send.isPending}>{t("cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={send.isPending}
+            onClick={(event) => {
+              // Stay open while sending; close once the API accepts it.
+              event.preventDefault();
+              send.mutate(undefined, { onSuccess: (result) => result.ok && reset(false) });
+            }}
+          >
+            {send.isPending ? t("sign.sending") : t("sign.retry")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -258,7 +236,7 @@ function AgreementFacts({ application: a }: { application: ApplicationDetail }) 
         [t("signedAt"), when(a.agreement.signedAt)],
         [t("envelope"), a.agreement.envelopeId],
         [t("certificate"), a.agreement.certificate],
-        [t("sentBy"), a.agreement.sentBy.name],
+        [t("sentBy"), a.agreement.sentBy?.name ?? t("sentAutomatically")],
         ...(a.agreement.channel
           ? ([
               [
@@ -277,80 +255,86 @@ function AgreementFacts({ application: a }: { application: ApplicationDetail }) 
 function RequestStep({ application: a }: { application: ApplicationDetail }) {
   const t = useTranslations("applications.nextStep");
   const canRequest = useCan("booking.create");
-  const [account, setAccount] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const request = useStep(
-    () => requestBooking(a.id, account),
-    (codes) => setError(codes.includes("required") ? "required" : "account_invalid"),
-  );
+  const hasAccount = Boolean(a.applicant.disbursementAccount);
   const checklist = [t("request.checkApproved"), t("request.checkSigned"), t("request.checkTerms")];
 
   return (
-    <>
-      <p className="text-sm text-muted-foreground">{t("request.intro")}</p>
-      <AgreementFacts application={a} />
-      <ul className="flex flex-col gap-1.5 text-sm" aria-label={t("request.checklist")}>
-        {checklist.map((item) => (
-          <li key={item} className="flex items-center gap-2">
-            <CircleCheckIcon className="size-4 text-success" aria-hidden />
-            {item}
-          </li>
-        ))}
-      </ul>
-      {canRequest ? (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(event) => event.preventDefault()}
-          noValidate
-        >
-          <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="disbursement-account">{t("request.account")}</FieldLabel>
-            <Input
-              id="disbursement-account"
-              inputMode="numeric"
-              autoComplete="off"
-              value={account}
-              aria-invalid={error ? true : undefined}
-              onChange={(event) => {
-                setAccount(event.target.value.trim());
-                setError(null);
-              }}
-            />
-            {error ? (
-              <FieldError>
-                {t(`request.errors.${error === "required" ? "required" : "invalid"}`)}
-              </FieldError>
-            ) : (
-              <FieldDescription>{t("request.accountHint")}</FieldDescription>
-            )}
-          </Field>
-          {ACCOUNT.test(account) ? (
-            <Confirm
-              trigger={
-                <Button className="w-fit" disabled={request.isPending}>
-                  {request.isPending ? t("request.sending") : t("request.action")}
-                </Button>
-              }
-              title={t("request.confirmTitle")}
-              description={t("request.confirmDescription", { account })}
-              action={t("request.action")}
-              pending={request.isPending}
-              onConfirm={() => request.mutate()}
-            />
+    <StepColumns
+      title={t("actionsHeader.request.title")}
+      description={canRequest && hasAccount ? t("actionsHeader.request.description") : undefined}
+      context={
+        <>
+          <p className="text-sm text-muted-foreground">{t("request.intro")}</p>
+          <AgreementFacts application={a} />
+        </>
+      }
+      actions={
+        <>
+          <ul className="flex flex-col gap-1.5 text-sm" aria-label={t("request.checklist")}>
+            {checklist.map((item) => (
+              <li key={item} className="flex items-center gap-2">
+                <CircleCheckIcon className="size-4 text-success" aria-hidden />
+                {item}
+              </li>
+            ))}
+            <li className="flex items-center gap-2" data-testid="check-account">
+              {hasAccount ? (
+                <CircleCheckIcon className="size-4 text-success" aria-hidden />
+              ) : (
+                <TriangleAlertIcon className="size-4 text-warning" aria-hidden />
+              )}
+              {hasAccount ? t("request.checkAccount") : t("request.noAccount")}
+            </li>
+          </ul>
+          {canRequest && hasAccount ? (
+            <RequestDialog application={a} />
           ) : (
-            <Button
-              className="w-fit"
-              type="button"
-              onClick={() => setError(account ? "account_invalid" : "required")}
-            >
-              {t("request.action")}
-            </Button>
+            <p className="text-sm text-muted-foreground">{t("request.waiting")}</p>
           )}
-        </form>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("request.waiting")}</p>
-      )}
-    </>
+        </>
+      }
+    />
+  );
+}
+
+/** Request booking in a modal: a confirmation, paid out to the account the borrower chose. */
+function RequestDialog({ application: a }: { application: ApplicationDetail }) {
+  const t = useTranslations("applications.nextStep");
+  const peso = usePeso();
+  const [open, setOpen] = useState(false);
+  const request = useStep(() => requestBooking(a.id));
+  const account = a.applicant.disbursementAccount;
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger asChild>
+        <Button className="w-fit">{t("request.action")}</Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className={FORM_DIALOG}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("request.confirmTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("request.confirmDescription", {
+              amount: peso(a.agreement?.disclosure.amount ?? a.amount),
+              name: a.applicant.name,
+            })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {account ? <MaskedAccount label={t("booking.account")} account={account} /> : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={request.isPending}>{t("cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={request.isPending}
+            onClick={(event) => {
+              // Stay open while requesting; close once the API accepts it.
+              event.preventDefault();
+              request.mutate(undefined, { onSuccess: (result) => result.ok && setOpen(false) });
+            }}
+          >
+            {request.isPending ? t("request.sending") : t("request.action")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -366,54 +350,76 @@ function ReleaseStep({ application: a }: { application: ApplicationDetail }) {
   const isMaker = me?.id === b.requestedBy.id;
 
   return (
-    <>
-      {failed ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          data-testid="booking-failed"
-        >
-          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{t(`release.failed.${b.failureReason ?? "outage"}`)}</p>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("release.intro")}</p>
-      )}
-      <Facts
-        testId="booking"
-        rows={[
-          [t("booking.requestedBy"), `${b.requestedBy.name} · ${when(b.requestedAt)}`],
-          [t("booking.account"), b.disbursementAccount],
-          ...(b.coreAccountNumber
-            ? ([[t("booking.coreAccount"), b.coreAccountNumber]] as [string, ReactNode][])
-            : []),
-        ]}
-      />
-      {isMaker ? (
-        <p className="text-sm text-muted-foreground" data-testid="maker-note">
-          {t("release.makerNote")}
-        </p>
-      ) : canCheck ? (
-        <Confirm
-          trigger={
-            <Button className="w-fit" disabled={release.isPending}>
-              {release.isPending
-                ? t("release.sending")
-                : failed
-                  ? t("release.retry")
-                  : t("release.action")}
-            </Button>
-          }
-          title={t("release.confirmTitle")}
-          description={t("release.confirmDescription", { account: b.disbursementAccount })}
-          action={failed ? t("release.retry") : t("release.action")}
-          pending={release.isPending}
-          onConfirm={() => release.mutate()}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("release.waiting")}</p>
-      )}
-    </>
+    <StepColumns
+      title={t(failed ? "actionsHeader.releaseFailed.title" : "actionsHeader.release.title")}
+      description={
+        canCheck && !isMaker
+          ? t(
+              failed
+                ? "actionsHeader.releaseFailed.description"
+                : "actionsHeader.release.description",
+            )
+          : undefined
+      }
+      context={
+        <>
+          {failed ? null : <p className="text-sm text-muted-foreground">{t("release.intro")}</p>}
+          <Facts
+            testId="booking"
+            rows={[
+              [t("booking.requestedBy"), `${b.requestedBy.name} · ${when(b.requestedAt)}`],
+              [
+                t("booking.account"),
+                <RevealAccount key="account" account={b.disbursementAccount} />,
+              ],
+              ...(b.coreAccountNumber
+                ? ([[t("booking.coreAccount"), b.coreAccountNumber]] as [string, ReactNode][])
+                : []),
+            ]}
+          />
+        </>
+      }
+      actions={
+        <>
+          {failed ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              data-testid="booking-failed"
+            >
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>{t(`release.failed.${b.failureReason ?? "outage"}`)}</p>
+            </div>
+          ) : null}
+          {isMaker ? (
+            <p className="text-sm text-muted-foreground" data-testid="maker-note">
+              {t("release.makerNote")}
+            </p>
+          ) : canCheck ? (
+            <Confirm
+              trigger={
+                <Button className="w-fit" disabled={release.isPending}>
+                  {release.isPending
+                    ? t("release.sending")
+                    : failed
+                      ? t("release.retry")
+                      : t("release.action")}
+                </Button>
+              }
+              title={t("release.confirmTitle")}
+              description={t("release.confirmDescription")}
+              action={failed ? t("release.retry") : t("release.action")}
+              pending={release.isPending}
+              onConfirm={() => release.mutate()}
+            >
+              <MaskedAccount label={t("booking.account")} account={b.disbursementAccount} />
+            </Confirm>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("release.waiting")}</p>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -424,23 +430,35 @@ function BookedStep({ application: a }: { application: ApplicationDetail }) {
   const b = a.booking;
   if (!b) return null;
   return (
-    <>
-      <p className="flex items-center gap-2 text-sm font-medium text-success">
-        <CircleCheckIcon className="size-4" aria-hidden />
-        {t("booked.intro", { amount: peso(a.agreement?.disclosure.amount ?? a.amount) })}
-      </p>
-      <Facts
-        testId="booked"
-        rows={[
-          [t("booking.coreAccount"), b.coreAccountNumber ?? "—"],
-          [t("booking.disbursement"), b.disbursementReference ?? "—"],
-          [t("booking.account"), b.disbursementAccount],
-          [t("booking.requestedBy"), b.requestedBy.name],
-          [t("booking.checkedBy"), b.checkedBy?.name ?? "—"],
-          [t("booking.bookedAt"), b.bookedAt ? when(b.bookedAt) : "—"],
-        ]}
-      />
-      {a.agreement ? <DisclosureFacts d={a.agreement.disclosure} testId="signed-terms" /> : null}
-    </>
+    <StepColumns
+      title={t("actionsHeader.booked.title")}
+      description={t("actionsHeader.booked.description")}
+      context={
+        <>
+          <p className="flex items-center gap-2 text-sm font-medium text-success">
+            <CircleCheckIcon className="size-4" aria-hidden />
+            {t("booked.intro", { amount: peso(a.agreement?.disclosure.amount ?? a.amount) })}
+          </p>
+          <Facts
+            testId="booked"
+            rows={[
+              [t("booking.coreAccount"), b.coreAccountNumber ?? "—"],
+              [t("booking.disbursement"), b.disbursementReference ?? "—"],
+              [
+                t("booking.account"),
+                <RevealAccount key="account" account={b.disbursementAccount} />,
+              ],
+              [t("booking.requestedBy"), b.requestedBy.name],
+              [t("booking.checkedBy"), b.checkedBy?.name ?? "—"],
+              [t("booking.bookedAt"), b.bookedAt ? when(b.bookedAt) : "—"],
+            ]}
+          />
+        </>
+      }
+      // Nothing left to do once disbursed: the right side shows the signed terms.
+      actions={
+        a.agreement ? <DisclosureFacts d={a.agreement.disclosure} testId="signed-terms" /> : null
+      }
+    />
   );
 }

@@ -15,6 +15,7 @@ import type { Response } from "express";
 
 import { ApplicationsService } from "./applications.service";
 import { BookingService } from "./booking.service";
+import { ReferralService } from "./referral.service";
 
 /** Seeded applicants a loan officer can apply for. */
 @Controller("applicants")
@@ -40,6 +41,7 @@ export class ApplicationsController {
   constructor(
     private readonly applications: ApplicationsService,
     private readonly booking: BookingService,
+    private readonly referral: ReferralService,
   ) {}
 
   /**
@@ -70,8 +72,14 @@ export class ApplicationsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const { created, application } = await this.applications.create(me, body);
-    if (!created) res.status(200);
-    return application;
+    if (!created) {
+      res.status(200);
+      return application;
+    }
+    // F1 step 4 is automatic: an auto-approved offer goes straight to the borrower to e-sign.
+    if (application.status !== "approved") return application;
+    await this.booking.sendOnApproval(me.tenantId, application.id);
+    return this.applications.get(me.tenantId, application.id);
   }
 
   @Get()
@@ -83,6 +91,13 @@ export class ApplicationsController {
   })
   list(@CurrentUser() me: Principal, @Query("status") status?: unknown) {
     return this.applications.list(me.tenantId, status);
+  }
+
+  /** Reason codes for the recommendation form. Declared before `:id`. */
+  @Get("review-reasons")
+  @RequirePermission("terms.recommend")
+  reviewReasons() {
+    return this.referral.reasons();
   }
 
   /** Sidebar counts: cases waiting for the caller's next step. Declared before `:id`. */
@@ -98,7 +113,55 @@ export class ApplicationsController {
     return this.applications.get(me.tenantId, id);
   }
 
-  /** F1 step 4: the borrower accepts and e-signs the disclosure (the officer sends it). */
+  /** F2 step 3 (loan officer): record which documents were requested, from the fixed list. */
+  @Post(":id/info-requests")
+  @HttpCode(200)
+  @RequirePermission("terms.recommend")
+  @ApiBody({ schema: { example: { items: ["bank_statements_3m"] } } })
+  requestInfo(@CurrentUser() me: Principal, @Param("id") id: string, @Body() body: unknown) {
+    return this.referral.requestInfo(me, id, body);
+  }
+
+  /** F2 steps 4–5: record which requested documents arrived, and optionally the verified income. */
+  @Post(":id/info-received")
+  @HttpCode(200)
+  @RequirePermission("terms.recommend")
+  @ApiBody({
+    schema: { example: { items: ["bank_statements_3m"], verifiedMonthlyIncome: "60000.00" } },
+  })
+  infoReceived(@CurrentUser() me: Principal, @Param("id") id: string, @Body() body: unknown) {
+    return this.referral.infoReceived(me, id, body);
+  }
+
+  /** F2: the officer's recommendation (approve, counter-offer or decline) with a reason. */
+  @Post(":id/recommendation")
+  @HttpCode(200)
+  @RequirePermission("terms.recommend")
+  @ApiBody({
+    schema: {
+      example: {
+        outcome: "counter_offer",
+        amount: "120000.00",
+        tenorMonths: 36,
+        reasonCode: "CO_THIN_FILE_LIMIT",
+        note: "Thin file: lower amount while the history grows.",
+      },
+    },
+  })
+  recommend(@CurrentUser() me: Principal, @Param("id") id: string, @Body() body: unknown) {
+    return this.referral.recommend(me, id, body);
+  }
+
+  /** F2: the approver approves within their limit, declines, or returns the recommendation. */
+  @Post(":id/approval")
+  @HttpCode(200)
+  @RequirePermission("application.approve")
+  @ApiBody({ schema: { example: { action: "approve" } } })
+  decideApproval(@CurrentUser() me: Principal, @Param("id") id: string, @Body() body: unknown) {
+    return this.referral.decide(me, id, body);
+  }
+
+  /** F1 step 4 retry: send again after the automatic send on approval failed. */
   @Post(":id/signature")
   @HttpCode(200)
   @RequirePermission("application.create")
@@ -107,13 +170,12 @@ export class ApplicationsController {
     return this.booking.sign(me, id, body);
   }
 
-  /** F1 step 5, maker: pre-booking checklist and a booking request. */
+  /** F1 step 5, maker: pre-booking checklist and a booking request to the borrower's account. */
   @Post(":id/booking")
   @HttpCode(200)
   @RequirePermission("booking.create")
-  @ApiBody({ schema: { example: { disbursementAccount: "001234567890" } } })
-  requestBooking(@CurrentUser() me: Principal, @Param("id") id: string, @Body() body: unknown) {
-    return this.booking.request(me, id, body);
+  requestBooking(@CurrentUser() me: Principal, @Param("id") id: string) {
+    return this.booking.request(me, id);
   }
 
   /** F1 steps 5–6, checker: books in core and disburses; also the retry after a failure. */

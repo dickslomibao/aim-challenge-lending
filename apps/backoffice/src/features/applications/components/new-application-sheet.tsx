@@ -46,7 +46,7 @@ import { Skeleton } from "@whitebank/ui/components/skeleton";
 
 import { productsQuery } from "@/features/products/queries";
 import { usePeso } from "@/lib/money/format";
-import { formatAmountInput, parseAmountInput } from "@/lib/money/money";
+import { AmountInput, WholeNumberInput } from "@/components/number-inputs";
 import { useCan } from "@/lib/session/provider";
 
 import { createApplication } from "../actions";
@@ -303,20 +303,13 @@ function ApplicationForm({
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor="app-amount">{t("amount")}</FieldLabel>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
-                        ₱
-                      </span>
-                      <Input
-                        id="app-amount"
-                        inputMode="decimal"
-                        className="pl-6 tabular-nums"
-                        value={formatAmountInput(field.value ?? null)}
-                        onChange={(e) => field.onChange(parseAmountInput(e.target.value))}
-                        onBlur={field.onBlur}
-                        aria-invalid={fieldState.invalid}
-                      />
-                    </div>
+                    <AmountInput
+                      id="app-amount"
+                      value={field.value ?? null}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      aria-invalid={fieldState.invalid}
+                    />
                     {limits ? (
                       <FieldDescription>
                         {t("amountHint", { min: limits.min, max: limits.max })}
@@ -328,10 +321,8 @@ function ApplicationForm({
               />
               <Field data-invalid={!!form.formState.errors.tenorMonths}>
                 <FieldLabel htmlFor="app-tenor">{t("tenor")}</FieldLabel>
-                <Input
+                <WholeNumberInput
                   id="app-tenor"
-                  inputMode="numeric"
-                  className="tabular-nums"
                   {...form.register("tenorMonths")}
                   aria-invalid={!!form.formState.errors.tenorMonths}
                 />
@@ -359,20 +350,13 @@ function ApplicationForm({
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
                   <FieldLabel htmlFor="app-income">{t("income")}</FieldLabel>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
-                      ₱
-                    </span>
-                    <Input
-                      id="app-income"
-                      inputMode="decimal"
-                      className="pl-6 tabular-nums"
-                      value={formatAmountInput(field.value ?? null)}
-                      onChange={(e) => field.onChange(parseAmountInput(e.target.value))}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}
-                    />
-                  </div>
+                  <AmountInput
+                    id="app-income"
+                    value={field.value ?? null}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    aria-invalid={fieldState.invalid}
+                  />
                   <FieldDescription>{t("incomeHint")}</FieldDescription>
                   <FieldError errors={errorText(fieldState.error?.message)} />
                 </Field>

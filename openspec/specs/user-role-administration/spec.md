@@ -19,7 +19,6 @@ to callers with `users.manage`.
 - **GIVEN** the Users and roles page is open
 - **WHEN** the user selects the Roles tab
 - **THEN** the roles view replaces the users list without leaving the page
-
 ### Requirement: Users list
 The Users tab SHALL list staff users with name, email, role, approval limit and status,
 and SHALL let the user search by name or email and filter by role.
@@ -43,7 +42,6 @@ and SHALL let the user search by name or email and filter by role.
 - **GIVEN** the users list is shown
 - **WHEN** the search and filter match no user
 - **THEN** an empty state explains that no users match and offers to clear the filters
-
 ### Requirement: User form
 The page SHALL provide one side panel form to invite a user or edit an existing one, with
 validation of name, email, role and approval limit.
@@ -67,7 +65,6 @@ validation of name, email, role and approval limit.
 - **GIVEN** the invite form is open
 - **WHEN** the name is empty or the email is not a valid address and the user saves
 - **THEN** the form shows the matching field error and does not submit
-
 ### Requirement: Roles overview
 The Roles tab SHALL show one card per role with a plain-language description, the number of
 users in it, and the titles of its permissions each marked View or Manage; approver cards SHALL
@@ -82,7 +79,6 @@ show the approval limits in use.
 - **GIVEN** the tenant administrator role holds View users and Manage users
 - **WHEN** the Roles tab is shown
 - **THEN** the Tenant administrator card lists View users marked View and Manage users marked Manage
-
 ### Requirement: Permissions overview
 The Permissions tab SHALL list every permission in the catalog, grouped by area, with its
 title, description, key and level. It SHALL NOT repeat which roles hold each permission (the
@@ -92,7 +88,6 @@ Roles tab shows that) and SHALL offer no way to edit the catalog.
 - **GIVEN** the Permissions tab is open
 - **WHEN** the catalog is shown
 - **THEN** every permission appears once with its title, key and level, there are no role columns, the tab has no controls, and a note says the catalog cannot be edited
-
 ### Requirement: Translatable text
 All text on the page SHALL come from the locale messages.
 
@@ -100,7 +95,6 @@ All text on the page SHALL come from the locale messages.
 - **GIVEN** no locale is chosen
 - **WHEN** the page renders
 - **THEN** all labels are the English messages from messages/en.json
-
 ### Requirement: Persisted users, roles and permissions
 Users, roles, permissions and authority limits SHALL be read from and written to the database.
 
@@ -108,7 +102,6 @@ Users, roles, permissions and authority limits SHALL be read from and written to
 - **GIVEN** Leo Santiago invites "Ana Cruz" as a loan officer
 - **WHEN** the users list is loaded again
 - **THEN** Ana Cruz is listed as an active loan officer
-
 ### Requirement: Permission-checked endpoints
 Reading users SHALL require `users.view`, changing users SHALL require `users.manage`, reading
 roles SHALL require `roles.view` and reading the catalog SHALL require `permissions.view`.
@@ -123,7 +116,6 @@ The API SHALL check permission keys, never role names.
 - **GIVEN** Rina Aquino, an approver without `users.manage`
 - **WHEN** she calls `POST /users`
 - **THEN** the API responds 403 and no user is created
-
 ### Requirement: Server-side user rules
 The API SHALL validate invites and edits: name and valid email required, email unique in the
 tenant, approvers need a limit from ₱1 to ₱10,000,000, other roles have none.
@@ -137,7 +129,6 @@ tenant, approvers need a limit from ₱1 to ₱10,000,000, other roles have none
 - **GIVEN** an invite with role approver and no limit
 - **WHEN** it is submitted
 - **THEN** the API responds 400 with code `validation` and an error on `approvalLimit`
-
 ### Requirement: Authority limit history
 Changing an approver's limit SHALL close the current limit and create a new current one;
 the users list SHALL show only the current limit.
@@ -146,7 +137,6 @@ the users list SHALL show only the current limit.
 - **GIVEN** Rina Aquino's current limit is ₱1,000,000
 - **WHEN** it is changed to ₱1,500,000
 - **THEN** the previous limit row has an end time, a new row is current, and the list shows ₱1,500,000
-
 ### Requirement: Safe deactivation
 Users SHALL NOT be able to deactivate themselves, and the last active user holding
 `users.manage` SHALL NOT be deactivated or moved to a role without it.
@@ -160,7 +150,6 @@ Users SHALL NOT be able to deactivate themselves, and the last active user holdi
 - **GIVEN** Leo Santiago is the only active user with `users.manage`
 - **WHEN** another request tries to change his role to loan officer
 - **THEN** the API responds 409 with code `last_admin`
-
 ### Requirement: Permission-aware screen
 The Users and roles screen SHALL show actions only when the caller may take them and SHALL
 report the real outcome of each change.
@@ -184,3 +173,13 @@ report the real outcome of each change.
 - **GIVEN** the API rejects a save (for example email already used)
 - **WHEN** the response arrives
 - **THEN** the form shows the matching error and the list is unchanged
+### Requirement: Approval limit input
+The approval limit field on the user form SHALL show the peso sign (₱) before the number and
+SHALL accept only digits and one decimal point: other characters SHALL be dropped as they are
+typed, thousands separators SHALL be added, at most two decimals SHALL be kept, and the limit
+SHALL be sent as a decimal string.
+
+#### Scenario: Letters never reach the approval limit
+- **GIVEN** the tenant administrator editing Ben Ocampo
+- **WHEN** they clear the approval limit and type "15o,000x"
+- **THEN** the field shows ₱ and "15,000", and the saved limit is "15000"

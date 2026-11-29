@@ -14,12 +14,14 @@ import { DataSource, type EntityManager } from "typeorm";
 
 import { readCoreTimeoutMs, readESignTimeoutMs, withDeadline } from "../common/deadline";
 import { ApplicationsService, type ApplicationDetail } from "./applications.service";
-import { buildDisclosure, disclosureHash, sameTerms, type Disclosure } from "./disclosure";
+import { disclosureHash, sameTerms, type Disclosure } from "./disclosure";
+import { OFFER_COLUMNS, OFFER_JOIN, offeredDisclosure, type OfferRow } from "./offer-terms";
+import { updateCount } from "./update-count";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACCOUNT = /^\d{10,16}$/;
 
-type CaseRow = {
+type CaseRow = OfferRow & {
   id: string;
   reference: string;
   status: string;
@@ -27,13 +29,9 @@ type CaseRow = {
   applicant_name: string;
   applicant_email: string | null;
   applicant_mobile: string | null;
-  amount: string;
-  tenor_months: number;
+  applicant_disbursement_account: string | null;
   terms_version: string;
   core_product_code: string;
-  outcome: string;
-  rate: string | null;
-  monthly_payment: string | null;
 };
 
 type BookingRow = {
@@ -43,15 +41,6 @@ type BookingRow = {
   requested_by: string;
   core_account_number: string | null;
 };
-
-/**
- * Runs an UPDATE and returns how many rows it changed. On Postgres, TypeORM's `query()` returns
- * `[rows, rowCount]` for UPDATE, not the rows, so a conditional update must read the count.
- */
-async function updateCount(q: EntityManager, sql: string, params: unknown[]): Promise<number> {
-  const [, count] = await q.query<[unknown[], number]>(sql, params);
-  return count;
-}
 
 const notSignable = () =>
   problems.conflict("not_signable", "Only an approved, unsigned application can be signed.");
@@ -77,22 +66,65 @@ export class BookingService {
   ) {}
 
   /**
-   * Sends the approved offer's disclosure for the borrower's acceptance and e-signature by the
-   * channel the officer chose: a link by email or SMS to the applicant's contact, or in branch.
+   * F1 step 4, automatic: right after an approval (auto-approval at submit, or an approver's
+   * approval) the disclosure goes to the borrower for acceptance and e-signature, by email if
+   * the applicant has one, else SMS, else in branch. Sent by the system, so no staff actor. An
+   * e-signature outage never undoes the approval: the case stays approved, the failure is in the
+   * history, and the officer can retry.
+   */
+  async sendOnApproval(tenantId: string, id: string): Promise<void> {
+    const c = await this.load(tenantId, id);
+    if (c.status !== "approved" || !offeredDisclosure(c, c.terms_version)) return;
+    const channel = this.autoChannel(c);
+    try {
+      await this.send(c, channel, this.destination(c, channel), null);
+    } catch (error) {
+      // An outage is recorded by send(); a concurrent send that won the race is fine too.
+      if (error instanceof ProblemException) return;
+      throw error;
+    }
+  }
+
+  /**
+   * Retry after an automatic send failed (the case is still approved): the officer sends again,
+   * by a channel they choose or the automatic one.
    */
   async sign(me: Principal, id: string, body: unknown): Promise<ApplicationDetail> {
     const raw =
       body && typeof body === "object" ? (body as Record<string, unknown>).channel : undefined;
-    if (raw === undefined || raw === null || raw === "")
-      throw problems.validation([{ field: "channel", code: "required" }]);
-    const channel = SIGNATURE_CHANNELS.find((ch) => ch === raw);
-    if (!channel) throw problems.validation([{ field: "channel", code: "channel_invalid" }]);
-
+    let chosen: SignatureChannel | undefined;
+    if (raw !== undefined && raw !== null && raw !== "") {
+      chosen = SIGNATURE_CHANNELS.find((ch) => ch === raw);
+      if (!chosen) throw problems.validation([{ field: "channel", code: "channel_invalid" }]);
+    }
     const c = await this.load(me.tenantId, id);
     if (c.status !== "approved") throw notSignable();
-    const to = this.destination(c, channel);
-    const disclosure = this.decidedTerms(c);
+    const channel = chosen ?? this.autoChannel(c);
+    await this.send(c, channel, this.destination(c, channel), me.id);
+    return this.applications.get(me.tenantId, c.id);
+  }
+
+  /** Email if the applicant has one, else SMS, else in branch. */
+  private autoChannel(c: CaseRow): SignatureChannel {
+    if (c.applicant_email) return "email";
+    if (c.applicant_mobile) return "sms";
+    return "in_branch";
+  }
+
+  /**
+   * Sends the offered terms through the e-signature port; `sentBy` is the officer on a retry and
+   * null when the system sent it on approval. Records the agreement and two history entries
+   * (sent, then signed by the borrower), or the failure.
+   */
+  private async send(
+    c: CaseRow,
+    channel: SignatureChannel,
+    to: string | null,
+    sentBy: string | null,
+  ): Promise<void> {
+    const disclosure = this.offeredTerms(c);
     const documentHash = disclosureHash(disclosure);
+    const automatic = sentBy === null;
 
     let signature;
     try {
@@ -109,10 +141,11 @@ export class BookingService {
     } catch (error) {
       if (!(error instanceof CoreUnavailableError)) throw error;
       this.log.warn(`E-signature unavailable (${error.reason}) for ${c.reference}.`);
-      await this.event(this.db.manager, c.id, me.id, "signature_failed", {
+      await this.event(this.db.manager, c.id, sentBy, "signature_failed", {
         reason: error.reason,
         channel,
         to,
+        automatic,
       });
       throw problems.unavailable(
         "esign_unavailable",
@@ -133,45 +166,39 @@ export class BookingService {
           signature.envelopeId,
           signature.certificate,
           signature.signedAt,
-          me.id,
+          sentBy,
           channel,
           to,
         ],
       );
-      // Two entries: the officer sent it, then the borrower (not a staff user) signed it.
-      await this.event(q, c.id, me.id, "sent_for_signature", { channel, to });
+      // Two entries: it was sent (by the system on approval, or the officer on a retry), then the
+      // borrower, who is not a staff user, signed it.
+      await this.event(q, c.id, sentBy, "sent_for_signature", { channel, to, automatic });
       await this.event(q, c.id, null, "signed", {
         envelopeId: signature.envelopeId,
         signerName: c.applicant_name,
       });
     });
-    return this.applications.get(me.tenantId, c.id);
   }
 
   /** Maker: pre-booking checklist, then a booking request to the borrower's account. */
-  async request(me: Principal, id: string, body: unknown): Promise<ApplicationDetail> {
-    const raw =
-      body && typeof body === "object"
-        ? (body as Record<string, unknown>).disbursementAccount
-        : undefined;
-    if (raw === undefined || raw === null || raw === "")
-      throw problems.validation([{ field: "disbursementAccount", code: "required" }]);
-    if (typeof raw !== "string" || !ACCOUNT.test(raw))
-      throw problems.validation([{ field: "disbursementAccount", code: "account_invalid" }]);
-
+  async request(me: Principal, id: string): Promise<ApplicationDetail> {
     const c = await this.load(me.tenantId, id);
     if (c.status !== "signed")
       throw notBookable("Only a signed application can be sent for booking.");
+    // The borrower chose the account (PRD: "money arrives in the chosen account"); loan
+    // operations checks it, never types it.
+    const raw = c.applicant_disbursement_account;
+    if (!raw || !ACCOUNT.test(raw))
+      throw notBookable("The applicant has no valid disbursement account on file.");
     const [agreement] = await this.db.query<{ disclosure: Disclosure }[]>(
       `SELECT disclosure FROM loan_agreements WHERE application_id = $1`,
       [c.id],
     );
-    // Checklist (LND-BKG-001): approved, signed, and signed terms equal to the decided terms.
-    if (
-      c.outcome !== "approved" ||
-      !agreement ||
-      !sameTerms(agreement.disclosure, this.decidedTerms(c))
-    )
+    // Checklist (LND-BKG-001): an offer exists (auto-approval or approved recommendation), it is
+    // signed, and the signed terms equal the offered terms.
+    const offer = offeredDisclosure(c, c.terms_version);
+    if (!offer || !agreement || !sameTerms(agreement.disclosure, offer))
       throw notBookable("The pre-booking checklist did not pass.");
 
     await this.db.transaction(async (q) => {
@@ -300,15 +327,11 @@ export class BookingService {
     return to;
   }
 
-  private decidedTerms(c: CaseRow): Disclosure {
-    if (!c.rate || !c.monthly_payment) throw notSignable();
-    return buildDisclosure({
-      amount: c.amount,
-      tenorMonths: c.tenor_months,
-      rate: c.rate,
-      monthlyPayment: c.monthly_payment,
-      termsVersion: c.terms_version,
-    });
+  /** The offered terms to sign (approved recommendation, else the decision); 409 when none. */
+  private offeredTerms(c: CaseRow): Disclosure {
+    const offer = offeredDisclosure(c, c.terms_version);
+    if (!offer) throw notSignable();
+    return offer;
   }
 
   private async load(tenantId: string, id: string): Promise<CaseRow> {
@@ -316,14 +339,14 @@ export class BookingService {
     const [row] = await this.db.query<CaseRow[]>(
       `SELECT a.id, a.reference, a.status, ap.id AS applicant_id, ap.full_name AS applicant_name,
               ap.email AS applicant_email, ap.mobile AS applicant_mobile,
-              a.amount::text AS amount, a.tenor_months, a.consent_terms_version AS terms_version,
-              p.core_product_code, d.outcome, d.rate::text AS rate,
-              d.monthly_payment::text AS monthly_payment
+              ap.disbursement_account AS applicant_disbursement_account,
+              a.consent_terms_version AS terms_version, p.core_product_code, ${OFFER_COLUMNS}
          FROM applications a
          JOIN applicants ap ON ap.id = a.applicant_id
          JOIN product_versions v ON v.id = a.product_version_id
          JOIN products p ON p.id = v.product_id
          JOIN decisions d ON d.application_id = a.id
+         ${OFFER_JOIN}
         WHERE a.id = $1 AND a.tenant_id = $2`,
       [id, tenantId],
     );

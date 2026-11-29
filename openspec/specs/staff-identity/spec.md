@@ -28,7 +28,6 @@ SHALL return a signed session token on success, and SHALL limit sign-in attempts
 - **GIVEN** Leo Santiago invites Ana Cruz
 - **WHEN** Ana signs in with ana.cruz@whitebank.test and 12345678
 - **THEN** the sign-in succeeds
-
 ### Requirement: Session on every request
 Protected endpoints SHALL require a valid, unexpired session token (`Authorization: Bearer`),
 and SHALL reject the request when the token is missing, invalid or expired, or the user is
@@ -43,15 +42,19 @@ inactive.
 - **GIVEN** Paolo Tan signed in and was then deactivated
 - **WHEN** he calls any protected endpoint with his token
 - **THEN** the API responds 401 with code `user_inactive`
-
 ### Requirement: Current user
-`GET /me` SHALL return the caller's id, name, email, role and permission keys.
+`GET /me` SHALL return the caller's id, name, email, role and permission keys, and their current
+authority limit as a decimal string (null when they have none).
 
 #### Scenario: Tenant administrator
 - **GIVEN** Leo Santiago is signed in
 - **WHEN** he calls `GET /me`
 - **THEN** the response lists his role `tenantAdmin` and includes `users.manage`
 
+#### Scenario: Approver's limit
+- **GIVEN** Ben Ocampo (approver) is signed in
+- **WHEN** he calls `GET /me`
+- **THEN** the response includes `application.approve` and the authority limit "100000.00", and Paolo Tan's `GET /me` has a null limit
 ### Requirement: Sign-in and sign-out in the backoffice
 The backoffice SHALL send visitors without a valid session to a sign-in page. In demo mode
 (default) the visitor chooses a seeded account from a dropdown; with `DEMO_LOGIN=off` they type

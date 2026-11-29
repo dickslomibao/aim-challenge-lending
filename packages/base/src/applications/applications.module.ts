@@ -5,6 +5,7 @@ import { CLOCK, manilaClock } from "../common/clock";
 import { ApplicantsController, ApplicationsController } from "./applications.controller";
 import { ApplicationsService } from "./applications.service";
 import { BookingService } from "./booking.service";
+import { ReferralService } from "./referral.service";
 
 /**
  * Loan applications and their automated decision. Needs the `CREDIT_BUREAU`, `KYC_AML_CHECK`
@@ -14,6 +15,11 @@ import { BookingService } from "./booking.service";
 @Module({
   imports: [AccessModule],
   controllers: [ApplicantsController, ApplicationsController],
-  providers: [ApplicationsService, BookingService, { provide: CLOCK, useValue: manilaClock }],
+  providers: [
+    ApplicationsService,
+    BookingService,
+    ReferralService,
+    { provide: CLOCK, useValue: manilaClock },
+  ],
 })
 export class ApplicationsModule {}

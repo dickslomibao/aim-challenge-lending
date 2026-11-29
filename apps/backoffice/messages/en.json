@@ -515,7 +515,8 @@
       "signed": "Signed",
       "booking_requested": "Booking requested",
       "booking_failed": "Booking failed",
-      "booked": "Disbursed"
+      "booked": "Disbursed",
+      "recommended": "Awaiting approval"
     },
     "noAccess": {
       "title": "You don't have access to applications.",
@@ -665,7 +666,15 @@
         "booking_failed": "Booking failed",
         "booked": "Booked and disbursed",
         "signedBy": "Accepted and e-signed by {name} (borrower)",
-        "sent_for_signature": "Sent for e-signature"
+        "sent_for_signature": "Sent for e-signature",
+        "info_requested": "Requested information",
+        "info_received": "Information received",
+        "recommended": "Recommended",
+        "approval_approved": "Approved by the approver",
+        "approval_declined": "Declined by the approver",
+        "approval_returned": "Returned to the loan officer",
+        "sentAutomatically": "Sent for e-signature automatically on approval",
+        "sendFailedAutomatically": "Automatic e-signature send failed"
       },
       "deliveryTo": "{channel} to {to}",
       "tabs": {
@@ -674,7 +683,8 @@
         "history": "History ({count})"
       },
       "gradeValue": "Grade {grade}",
-      "rulesSummary": "{passed} passed · {failed} failed · {skipped} not evaluated"
+      "rulesSummary": "{passed} passed · {failed} failed · {skipped} not evaluated",
+      "requested": "Requested {value}"
     },
     "nextStep": {
       "title": "Next step",
@@ -695,14 +705,17 @@
         "action": "Send for e-signature",
         "sending": "Sending…",
         "confirmTitle": "Send for e-signature?",
-        "confirmDescription": "{name} will accept and sign these terms ({channel}). Booking uses exactly the signed terms.",
-        "waiting": "Waiting for the loan officer to send the disclosure for e-signature.",
+        "confirmDescription": "{name} accepts and signs these terms ({channel}). Booking uses exactly the signed terms.",
+        "waiting": "The automatic send failed. A loan officer retries it.",
         "channel": "Send by",
         "to": {
           "email": "A signing link goes to {to}.",
           "sms": "A signing link goes by SMS to {to}.",
           "in_branch": "The borrower signs on the branch device now."
-        }
+        },
+        "failed": "The disclosure is sent to {name} automatically on approval, but the e-signature service did not answer. Retry the send.",
+        "retry": "Retry sending",
+        "retryTitle": "Retry sending for e-signature"
       },
       "agreement": {
         "signedBy": "Signed by",
@@ -711,7 +724,8 @@
         "envelope": "Envelope",
         "certificate": "Audit certificate",
         "sentBy": "Sent by",
-        "sentVia": "Sent via"
+        "sentVia": "Sent via",
+        "sentAutomatically": "Automatically on approval"
       },
       "request": {
         "intro": "Signed. Loan operations checks the pre-booking checklist and requests booking.",
@@ -719,16 +733,12 @@
         "checkApproved": "Decision approved",
         "checkSigned": "Agreement signed",
         "checkTerms": "Signed terms match the decision",
-        "account": "Disbursement account",
-        "accountHint": "The borrower's deposit account, 10 to 16 digits.",
-        "errors": {
-          "required": "Enter the disbursement account.",
-          "invalid": "Use 10 to 16 digits."
-        },
+        "checkAccount": "Disbursement account on file",
+        "noAccount": "No disbursement account on file. Booking can't be requested until the borrower's chosen account is recorded.",
         "action": "Request booking",
         "sending": "Requesting…",
         "confirmTitle": "Request booking?",
-        "confirmDescription": "The loan will be disbursed to account {account} once a second person checks it.",
+        "confirmDescription": "{amount} will be disbursed to {name}'s account once a second person checks the booking.",
         "waiting": "Waiting for loan operations to request booking."
       },
       "release": {
@@ -738,7 +748,7 @@
         "retry": "Retry booking",
         "sending": "Booking…",
         "confirmTitle": "Book and disburse?",
-        "confirmDescription": "Opens the loan account in core banking and disburses to account {account}.",
+        "confirmDescription": "Opens the loan account in core banking and disburses to the borrower's account.",
         "waiting": "Waiting for a loan operations supervisor to check the booking.",
         "failed": {
           "outage": "Core banking was unavailable, so nothing was booked or disbursed twice. Retry the booking when core is back.",
@@ -762,13 +772,162 @@
         "conflict": "This application has moved on. The page now shows its current state.",
         "unavailable": "The service is unavailable. Nothing changed twice; try again.",
         "validation": "Check the highlighted field. The borrower may have no contact for this channel.",
-        "unknown": "That didn't go through. Try again."
+        "unknown": "That didn't go through. Try again.",
+        "authority": "The case is above your authority limit. An approver with a higher limit must decide."
+      },
+      "review": {
+        "intro": "Referred for review. Check the triggers, record any information you request, then recommend.",
+        "triggers": "Why it was referred",
+        "manualReview": "Manual review: {services} did not answer.",
+        "waiting": "Waiting for a loan officer's review and recommendation.",
+        "readOnly": "A loan officer requests information and recommends next.",
+        "info": {
+          "title": "Information from the borrower",
+          "none": "Nothing requested yet.",
+          "request": "Request information",
+          "requestTitle": "Request information",
+          "requestDescription": "Tick what the borrower should send. It is recorded on the case.",
+          "requestAction": "Record request",
+          "received": "Record received",
+          "receivedTitle": "Record what was received",
+          "receivedDescription": "Tick what arrived. Add the verified monthly income if you read it from the documents.",
+          "receivedAction": "Record received",
+          "income": "Verified monthly income (optional)",
+          "incomeHint": "From the statements or payslips, in pesos.",
+          "requested": "Requested by {name} · {at}",
+          "receivedBy": "Received · {at}",
+          "outstanding": "Waiting",
+          "errors": {
+            "income": "Enter an amount above zero, or leave it empty."
+          }
+        },
+        "recommend": {
+          "title": "Recommendation",
+          "amount": "Amount",
+          "tenor": "Tenor (months)",
+          "reason": "Reason code",
+          "reasonPlaceholder": "Choose a reason",
+          "note": "Note",
+          "noteHint": "Why you recommend this (required).",
+          "action": "Submit recommendation",
+          "errors": {
+            "amount": "Enter an amount.",
+            "tenor": "Enter the tenor in months.",
+            "reason": "Choose a reason code.",
+            "note": "Write a note.",
+            "amountRange": "Outside the product's amount range.",
+            "tenorRange": "Outside the product's tenor range.",
+            "reasonMismatch": "That reason does not match the recommendation."
+          },
+          "intro": "Choose what you recommend. An approver within their limit decides next.",
+          "dialog": {
+            "approve": {
+              "title": "Recommend approval as requested",
+              "description": "{amount} over {months} months, priced for the decision's grade. Give an override reason and a note."
+            },
+            "counter_offer": {
+              "title": "Recommend a counter-offer",
+              "description": "A different amount or tenor within the product's limits, priced for the decision's grade."
+            },
+            "decline": {
+              "title": "Recommend a decline",
+              "description": "An approver confirms the decline. Give a decline reason and a note."
+            }
+          }
+        }
+      },
+      "approval": {
+        "intro": "Awaiting approval. An approver within their limit decides; the recommender cannot.",
+        "outcome": "Outcome",
+        "terms": "Terms",
+        "termsValue": "{amount} over {months} months at {rate}% a month, {monthly} a month",
+        "reason": "Reason",
+        "note": "Note",
+        "by": "Recommended by",
+        "approve": "Approve",
+        "decline": "Decline",
+        "return": "Return to officer",
+        "aboveLimit": "Above your {limit} limit. An approver with a higher limit must decide.",
+        "noLimit": "You have no authority limit, so you cannot decide this case.",
+        "isRecommender": "You made this recommendation. A different approver must decide.",
+        "waiting": "Waiting for an approver within their limit.",
+        "noteRequired": "Write the reason.",
+        "confirmApprove": "Approve the recommendation?",
+        "confirmApproveDescription": "The case becomes Approved with these terms and moves on to signing.",
+        "confirmDecline": "Decline the application?",
+        "confirmDeclineDescription": "The case becomes Declined. This is final.",
+        "confirmReturn": "Return to the loan officer?",
+        "confirmReturnDescription": "The case goes back to Referred. Your reason stays with this recommendation round for the officer.",
+        "reasonRequired": "Reason (required)",
+        "reasonOptional": "Reason (optional)",
+        "confirmDeclineRec": "Confirm decline",
+        "confirmDeclineRecTitle": "Confirm the decline?",
+        "confirmDeclineRecDescription": "{name}'s application is declined with the loan officer's reason code {code}, and the borrower is told the reason. This is final."
+      },
+      "rounds": {
+        "title": "Earlier recommendations",
+        "round": "Round {round}",
+        "returnedBy": "Returned by {name} · {at}",
+        "reasonForReturn": "Reason for return",
+        "decision": {
+          "approved": "Approved",
+          "declined": "Declined",
+          "returned": "Returned"
+        }
+      },
+      "actionsHeader": {
+        "sign": {
+          "title": "Send for e-signature again",
+          "description": "The automatic send failed. Send the disclosure to the borrower again."
+        },
+        "request": {
+          "title": "Request booking",
+          "description": "Confirm the checklist, then ask a second person to book and disburse."
+        },
+        "release": {
+          "title": "Book and disburse",
+          "description": "A second person checks the request, then core opens the loan account and pays out."
+        },
+        "releaseFailed": {
+          "title": "Retry booking",
+          "description": "Nothing was booked twice. Retry once core banking answers again."
+        },
+        "booked": {
+          "title": "Signed terms",
+          "description": "What the borrower accepted and was disbursed."
+        },
+        "review": {
+          "title": "Review and recommend",
+          "description": "Request what you need from the borrower, then recommend approve, counter-offer or decline."
+        },
+        "approval": {
+          "title": "Approval decision",
+          "description": "Approve, decline or return the recommendation to the loan officer, within your limit.",
+          "declineDescription": "The loan officer recommends a decline. Confirm it, or return the case to the officer, within your limit."
+        }
+      },
+      "account": {
+        "show": "Show the full account number",
+        "hide": "Hide the account number"
       }
     },
     "channels": {
       "email": "Email link",
       "sms": "SMS link",
       "in_branch": "In branch"
+    },
+    "outcomes": {
+      "approve": "Approve as requested",
+      "counter_offer": "Counter-offer",
+      "decline": "Decline"
+    },
+    "infoItems": {
+      "bank_statements_3m": "3 months of bank statements",
+      "payslips_3m": "3 latest payslips",
+      "employment_certificate": "Certificate of employment",
+      "valid_id": "Valid government ID",
+      "proof_of_billing": "Proof of billing",
+      "income_tax_return": "Latest income tax return"
     }
   },
   "closing": {
@@ -800,7 +959,11 @@
       "bookedAt": "Booked",
       "reason": "Reason",
       "step": "Failed at",
-      "people": "Maker · checker"
+      "people": "Maker · checker",
+      "submitted": "Submitted",
+      "recommended": "Recommended",
+      "recommendedBy": "Recommended by",
+      "withinLimit": "Your limit"
     },
     "next": {
       "request": "Request booking (maker)",
@@ -814,6 +977,21 @@
       "account": "Opening the loan account",
       "disbursement": "Disbursing (account already open)"
     },
-    "people": "{maker} · {checker}"
+    "people": "{maker} · {checker}",
+    "queues": {
+      "title": "Work queues",
+      "description": "Referred cases waiting for a loan officer's review and recommendation. Open a case to review it.",
+      "empty": "No referred cases."
+    },
+    "approvals": {
+      "title": "Approvals",
+      "description": "Recommendations waiting for an approver within their limit. Open a case to approve, decline or return it.",
+      "empty": "Nothing awaiting approval."
+    },
+    "limit": {
+      "within": "Within your limit",
+      "above": "Above your limit",
+      "none": "No limit"
+    }
   }
 }

@@ -14,6 +14,8 @@ export const APPLICANTS = [
     employer: "Ayala Land Inc.",
     email: "maria.santos@example.test",
     mobile: "+63 917 555 0101",
+    // Her WhiteBank savings account (a core customer since 2020).
+    disbursementAccount: "001234567890",
   },
   {
     ...APPLICANT_SEED.joel,
@@ -21,6 +23,8 @@ export const APPLICANTS = [
     employer: "Freelance designer",
     email: "joel.reyes@example.test",
     mobile: "+63 917 555 0102",
+    // An account at another bank he named (not a WhiteBank customer).
+    disbursementAccount: "009876543210",
   },
   {
     ...APPLICANT_SEED.rosa,
@@ -28,21 +32,35 @@ export const APPLICANTS = [
     employer: "Villanueva Trading",
     email: "rosa.villanueva@example.test",
     mobile: "+63 917 555 0103",
+    disbursementAccount: "005551234567",
   },
 ] as const;
 
 /**
  * Inserts the applicants once; existing rows keep their details and only gain the contact
- * fields (synthetic `example.test` addresses). Run after `seedAccess`.
+ * fields (synthetic `example.test` addresses) and the disbursement account the borrower chose.
+ * Run after `seedAccess`.
  */
 export async function seedApplicants(db: DataSource): Promise<void> {
   for (const a of APPLICANTS) {
     await db.query(
-      `INSERT INTO applicants (id, tenant_id, full_name, date_of_birth, employer, email, mobile)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO applicants (id, tenant_id, full_name, date_of_birth, employer, email, mobile,
+         disbursement_account)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (id) DO UPDATE SET email = COALESCE(applicants.email, EXCLUDED.email),
-                                      mobile = COALESCE(applicants.mobile, EXCLUDED.mobile)`,
-      [a.id, SEED.tenant, a.name, a.dateOfBirth, a.employer, a.email, a.mobile],
+         mobile = COALESCE(applicants.mobile, EXCLUDED.mobile),
+         disbursement_account = COALESCE(applicants.disbursement_account,
+                                         EXCLUDED.disbursement_account)`,
+      [
+        a.id,
+        SEED.tenant,
+        a.name,
+        a.dateOfBirth,
+        a.employer,
+        a.email,
+        a.mobile,
+        a.disbursementAccount,
+      ],
     );
   }
 }

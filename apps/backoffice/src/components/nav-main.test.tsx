@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@whitebank/ui/components/sidebar";
 import messages from "../../messages/en.json";
+import type { Session } from "@/lib/session/types";
 import { renderWithProviders, sessions } from "../test/render";
 import { NavMain } from "./nav-main";
 
@@ -21,7 +22,7 @@ function installCounts(body: Record<string, number>) {
   return { fetchMock };
 }
 
-const renderNav = (session = sessions.lara) =>
+const renderNav = (session: Session = sessions.lara) =>
   renderWithProviders(
     <SidebarProvider>
       <NavMain />
@@ -31,7 +32,7 @@ const renderNav = (session = sessions.lara) =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Sidebar next-step counts", () => {
+describe("Sidebar badges: next-step counts", () => {
   it("shows the checker's counts on Booking and Booking exceptions, and the section total", async () => {
     installCounts({ applications: 0, booking: 2, bookingExceptions: 1 });
     renderNav();
@@ -47,9 +48,35 @@ describe("Sidebar next-step counts", () => {
     expect(within(myWork).queryByTestId("next-step-count")).not.toBeInTheDocument();
   });
 
-  it("does not ask (or poll) for a reader who acts on no step, such as an approver today", () => {
+  it("shows Rina's approvals and Paolo's work queue as the My work total", async () => {
+    installCounts({
+      applications: 0,
+      booking: 0,
+      bookingExceptions: 0,
+      workQueues: 0,
+      approvals: 1,
+    });
+    const view = renderNav(sessions.rina);
+    // My work is collapsed here (the page is under Closing and booking): its total shows.
+    const myWork = screen.getByRole("button", { name: /^My work/ });
+    expect(await within(myWork).findByTestId("next-step-count")).toHaveTextContent("1");
+    view.unmount();
+    vi.unstubAllGlobals();
+    installCounts({
+      applications: 1,
+      booking: 0,
+      bookingExceptions: 0,
+      workQueues: 2,
+      approvals: 0,
+    });
+    renderNav(sessions.paolo);
+    const paoloWork = screen.getByRole("button", { name: /^My work/ });
+    expect(await within(paoloWork).findByTestId("next-step-count")).toHaveTextContent("3");
+  });
+
+  it("does not ask (or poll) for a reader who acts on no step", () => {
     const { fetchMock } = installCounts({ applications: 0, booking: 0, bookingExceptions: 0 });
-    renderNav({ ...sessions.lara, permissions: ["application.view", "application.approve"] });
+    renderNav({ ...sessions.lara, permissions: ["application.view", "referral.review"] });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

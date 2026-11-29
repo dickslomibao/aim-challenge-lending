@@ -21,6 +21,15 @@ const open = async (id: string) => {
 };
 
 describe("Application page", () => {
+  it("Status at a glance: the status sits right next to the title, as a large badge", async () => {
+    installFakeApplicationsApi();
+    await open("a-1001");
+    const title = screen.getByRole("heading", { level: 1 });
+    const badge = within(title.parentElement!).getByText(messages.applications.status.approved);
+    expect(badge.closest("[data-status]")).toHaveAttribute("data-status", "approved");
+    expect(badge.closest("[data-status]")).toHaveClass("h-7");
+  });
+
   it("shows an approved decision with score, grade, rate and repayment", async () => {
     installFakeApplicationsApi();
     await open("a-1001");

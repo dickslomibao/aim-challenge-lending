@@ -61,28 +61,30 @@ describe('After approval: e-signature and booking (e2e)', () => {
         .send(body(over))
         .expect(201)
     ).body as ApplicationDetail;
+  /** The officer's retry after the automatic send failed. */
   const sign = (
     id: string,
     who: Who = 'paolo',
-    body: Record<string, unknown> = { channel: 'email' },
+    body: Record<string, unknown> = {},
   ) => http().post(`/applications/${id}/signature`).set(as(who)).send(body);
+  /** The account is the borrower's choice on file; anything in the body is ignored. */
   const requestBooking = (
     id: string,
     who: Who = 'marco',
-    disbursementAccount: unknown = ACCOUNT,
-  ) =>
-    http()
-      .post(`/applications/${id}/booking`)
-      .set(as(who))
-      .send({ disbursementAccount });
+    body: Record<string, unknown> = {},
+  ) => http().post(`/applications/${id}/booking`).set(as(who)).send(body);
   const release = (id: string, who: Who = 'lara') =>
     http().post(`/applications/${id}/booking/release`).set(as(who));
   const read = async (id: string) =>
     (await http().get(`/applications/${id}`).set(as('paolo')).expect(200))
       .body as ApplicationDetail;
-  const signed = async () => {
-    const a = await apply();
-    await sign(a.id).expect(200);
+  /** Maria auto-approved: the disclosure is sent and signed automatically on approval. */
+  const signed = () => apply();
+  /** Maria auto-approved while e-signature is down: approved, the automatic send failed. */
+  const unsent = async (over: Record<string, unknown> = {}) => {
+    registry.setMode('eSignature', 'outage');
+    const a = await apply(over);
+    registry.setMode('eSignature', 'ok');
     return a;
   };
   const requested = async () => {
@@ -145,8 +147,7 @@ describe('After approval: e-signature and booking (e2e)', () => {
 
   describe('disclosure', () => {
     it('F1 disclosure: ₱8,050.00 a month, ₱193,200.00 repayable, ₱43,200.00 interest', async () => {
-      const a = await apply();
-      expect(a.offer).toEqual({
+      const disclosure = {
         amount: '150000.00',
         tenorMonths: 24,
         rate: '1.20',
@@ -154,7 +155,10 @@ describe('After approval: e-signature and booking (e2e)', () => {
         totalRepayable: '193200.00',
         totalInterest: '43200.00',
         termsVersion: 'v3.2',
-      });
+      };
+      // While it waits to be sent the offer carries the disclosure; once signed, the agreement does.
+      expect((await unsent()).offer).toEqual(disclosure);
+      expect((await apply()).agreement?.disclosure).toEqual(disclosure);
     });
 
     it('No disclosure without approval: Joel is referred', async () => {
@@ -166,32 +170,36 @@ describe('After approval: e-signature and booking (e2e)', () => {
       });
       expect(a.status).toBe('referred');
       expect(a.offer).toBeNull();
+      expect(a.agreement).toBeNull();
     });
   });
 
   describe('acceptance and e-signature', () => {
-    it('F1 accept and e-sign: signed, with the agreement Maria signed', async () => {
-      const a = await apply();
-      const res = await sign(a.id).expect(200);
-      const signedCase = res.body as ApplicationDetail;
+    it('F1 accept and e-sign: sent automatically on approval, signed by Maria', async () => {
+      const signedCase = await apply();
       expect(signedCase.status).toBe('signed');
+      expect(signedCase.decision.outcome).toBe('approved');
       expect(signedCase.offer).toBeNull();
       expect(signedCase.agreement).toMatchObject({
-        disclosure: a.offer,
+        disclosure: expect.objectContaining({ monthlyPayment: '8050.00' }),
         envelopeId: expect.stringMatching(/^ENV-/),
         certificate: expect.stringMatching(/^CERT-/),
         documentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
-        sentBy: { name: 'Paolo Tan' },
+        sentBy: null,
         channel: 'email',
         sentTo: 'maria.santos@example.test',
         sentAt: expect.any(String),
       });
-      // Paolo sent it by email, then Maria (not a staff user) signed it.
+      // The system sent it by email (no staff actor), then Maria signed it.
       expect(signedCase.history.slice(-2)).toMatchObject([
         {
           action: 'sent_for_signature',
-          actor: { name: 'Paolo Tan' },
-          detail: { channel: 'email', to: 'maria.santos@example.test' },
+          actor: null,
+          detail: {
+            channel: 'email',
+            to: 'maria.santos@example.test',
+            automatic: true,
+          },
         },
         {
           action: 'signed',
@@ -210,67 +218,78 @@ describe('After approval: e-signature and booking (e2e)', () => {
       ]);
     });
 
-    it('records the channel: SMS to the mobile, in branch with no address', async () => {
-      const bySms = await apply();
-      const sms = (
-        await sign(bySms.id, 'paolo', { channel: 'sms' }).expect(200)
-      ).body as ApplicationDetail;
-      expect(sms.agreement).toMatchObject({
+    it('Channel recorded: email first, else SMS to the mobile, else in branch', async () => {
+      await db.query(`UPDATE applicants SET email = NULL WHERE id = $1`, [
+        maria.id,
+      ]);
+      expect((await apply()).agreement).toMatchObject({
         channel: 'sms',
         sentTo: '+63 917 555 0101',
       });
-      const inBranch = await apply();
-      const branch = (
-        await sign(inBranch.id, 'paolo', { channel: 'in_branch' }).expect(200)
-      ).body as ApplicationDetail;
-      expect(branch.agreement).toMatchObject({
+      await db.query(`UPDATE applicants SET mobile = NULL WHERE id = $1`, [
+        maria.id,
+      ]);
+      expect((await apply()).agreement).toMatchObject({
         channel: 'in_branch',
         sentTo: null,
       });
     });
 
-    it('requires a known channel and changes nothing otherwise', async () => {
-      const a = await apply();
-      const missing = await sign(a.id, 'paolo', {}).expect(400);
-      expect(missing.body.errors).toEqual([
-        { field: 'channel', code: 'required' },
-      ]);
-      const bad = await sign(a.id, 'paolo', { channel: 'fax' }).expect(400);
-      expect(bad.body.errors).toEqual([
-        { field: 'channel', code: 'channel_invalid' },
-      ]);
-      await db.query(`UPDATE applicants SET email = NULL WHERE id = $1`, [
-        maria.id,
-      ]);
-      const noEmail = await sign(a.id).expect(400);
-      expect(noEmail.body.errors).toEqual([
-        { field: 'channel', code: 'contact_missing' },
-      ]);
-      expect((await read(a.id)).status).toBe('approved');
-    });
-
-    it('E-signature service down: 503, stays approved, failed attempt recorded', async () => {
-      const a = await apply();
+    it('E-signature service down: the approval stands, the failure is recorded, Paolo retries', async () => {
       registry.setMode('eSignature', 'outage');
-      const res = await sign(a.id).expect(503);
-      expect(res.body.code).toBe('esign_unavailable');
-      const after = await read(a.id);
-      expect(after.status).toBe('approved');
-      expect(after.agreement).toBeNull();
-      expect(after.history.at(-1)).toMatchObject({
+      const a = await apply();
+      expect(a.status).toBe('approved');
+      expect(a.agreement).toBeNull();
+      expect(a.history.at(-1)).toMatchObject({
+        action: 'signature_failed',
+        actor: null,
+        detail: { reason: 'outage', automatic: true },
+      });
+      // Still down: the retry answers 503 and records the attempt by Paolo.
+      expect((await sign(a.id).expect(503)).body.code).toBe(
+        'esign_unavailable',
+      );
+      expect((await read(a.id)).history.at(-1)).toMatchObject({
         action: 'signature_failed',
         actor: { name: 'Paolo Tan' },
-        detail: { reason: 'outage' },
+      });
+      registry.setMode('eSignature', 'ok');
+      const retried = (await sign(a.id).expect(200)).body as ApplicationDetail;
+      expect(retried.status).toBe('signed');
+      expect(retried.agreement).toMatchObject({
+        sentBy: { name: 'Paolo Tan' },
+        channel: 'email',
       });
     });
 
     it('E-signature timeout also leaves the offer approved', async () => {
-      const a = await apply();
       registry.setMode('eSignature', 'timeout');
-      expect((await sign(a.id).expect(503)).body.code).toBe(
-        'esign_unavailable',
+      expect((await apply()).status).toBe('approved');
+    });
+
+    it('Channel missing or unusable: retry only by a known channel with a contact', async () => {
+      const a = await unsent();
+      const bad = await sign(a.id, 'paolo', { channel: 'fax' }).expect(400);
+      expect(bad.body.errors).toEqual([
+        { field: 'channel', code: 'channel_invalid' },
+      ]);
+      await db.query(`UPDATE applicants SET mobile = NULL WHERE id = $1`, [
+        maria.id,
+      ]);
+      const noMobile = await sign(a.id, 'paolo', { channel: 'sms' }).expect(
+        400,
       );
+      expect(noMobile.body.errors).toEqual([
+        { field: 'channel', code: 'contact_missing' },
+      ]);
       expect((await read(a.id)).status).toBe('approved');
+      const branch = (
+        await sign(a.id, 'paolo', { channel: 'in_branch' }).expect(200)
+      ).body as ApplicationDetail;
+      expect(branch.agreement).toMatchObject({
+        channel: 'in_branch',
+        sentTo: null,
+      });
     });
 
     it('Not signable: a referred case and an already signed one', async () => {
@@ -296,8 +315,8 @@ describe('After approval: e-signature and booking (e2e)', () => {
       ).toBe(1);
     });
 
-    it('signs once when two sends arrive together: one 200, one 409', async () => {
-      const a = await apply();
+    it('signs once when two retries arrive together: one 200, one 409', async () => {
+      const a = await unsent();
       const [first, second] = await Promise.all([sign(a.id), sign(a.id)]);
       expect([first.status, second.status].sort()).toEqual([200, 409]);
       expect([first, second].find((r) => r.status === 409)?.body.code).toBe(
@@ -310,7 +329,7 @@ describe('After approval: e-signature and booking (e2e)', () => {
     });
 
     it('Refused signer: Marco has no application.create', async () => {
-      const a = await apply();
+      const a = await unsent();
       expect((await sign(a.id, 'marco').expect(403)).body.code).toBe(
         'forbidden',
       );
@@ -366,7 +385,7 @@ describe('After approval: e-signature and booking (e2e)', () => {
       ).toEqual([
         ['submitted', 'Paolo Tan'],
         ['decided', null],
-        ['sent_for_signature', 'Paolo Tan'],
+        ['sent_for_signature', null],
         ['signed', null],
         ['booking_requested', 'Marco Bautista'],
         ['booked', 'Lara Gomez'],
@@ -386,7 +405,7 @@ describe('After approval: e-signature and booking (e2e)', () => {
     });
 
     it('Checklist not met: an unsigned approved case cannot be booked', async () => {
-      const a = await apply();
+      const a = await unsent();
       expect((await requestBooking(a.id).expect(409)).body.code).toBe(
         'not_bookable',
       );
@@ -403,17 +422,31 @@ describe('After approval: e-signature and booking (e2e)', () => {
       );
     });
 
-    it('Invalid disbursement account: 400 with account_invalid', async () => {
+    it('Invalid disbursement account: no account on file is 409, a typed one is ignored', async () => {
+      // A typed account never replaces the borrower's choice.
+      const typed = await signed();
+      const res = await requestBooking(typed.id, 'marco', {
+        disbursementAccount: '009999999999',
+      }).expect(200);
+      expect((res.body as ApplicationDetail).booking?.disbursementAccount).toBe(
+        ACCOUNT,
+      );
+
       const a = await signed();
-      const res = await requestBooking(a.id, 'marco', '12-34').expect(400);
-      expect(res.body).toMatchObject({
-        code: 'validation',
-        errors: [{ field: 'disbursementAccount', code: 'account_invalid' }],
-      });
-      const missing = await requestBooking(a.id, 'marco', '').expect(400);
-      expect(missing.body.errors).toEqual([
-        { field: 'disbursementAccount', code: 'required' },
-      ]);
+      await db.query(
+        `UPDATE applicants SET disbursement_account = NULL WHERE id = $1`,
+        [maria.id],
+      );
+      expect((await requestBooking(a.id).expect(409)).body.code).toBe(
+        'not_bookable',
+      );
+      await db.query(
+        `UPDATE applicants SET disbursement_account = '12-34' WHERE id = $1`,
+        [maria.id],
+      );
+      expect((await requestBooking(a.id).expect(409)).body.code).toBe(
+        'not_bookable',
+      );
       expect((await read(a.id)).status).toBe('signed');
     });
 
@@ -439,7 +472,7 @@ describe('After approval: e-signature and booking (e2e)', () => {
         );
 
     it('filters by status and carries the booking summary', async () => {
-      const approved = await apply();
+      const approved = await unsent();
       const signedCase = await signed();
       const requestedCase = await requested();
       const bookedCase = await requested();
@@ -514,10 +547,12 @@ describe('After approval: e-signature and booking (e2e)', () => {
         applications: number;
         booking: number;
         bookingExceptions: number;
+        workQueues: number;
+        approvals: number;
       };
 
     it('counts only the cases waiting for each person', async () => {
-      await apply(); // approved: Paolo sends it
+      await unsent(); // approved, automatic send failed: Paolo retries it
       await signed(); // signed: Marco requests booking
       await requested(); // requested by Marco: Lara checks
       const failed = await requested();
@@ -528,22 +563,30 @@ describe('After approval: e-signature and booking (e2e)', () => {
       expect(await counts('paolo')).toEqual({
         applications: 1,
         booking: 0,
+        workQueues: 0,
+        approvals: 0,
         bookingExceptions: 0,
       });
       // Marco requested two bookings, so only the signed case waits for him.
       expect(await counts('marco')).toEqual({
         applications: 0,
         booking: 1,
+        workQueues: 0,
+        approvals: 0,
         bookingExceptions: 0,
       });
       expect(await counts('lara')).toEqual({
         applications: 0,
         booking: 1,
+        workQueues: 0,
+        approvals: 0,
         bookingExceptions: 1,
       });
       expect(await counts('rina')).toEqual({
         applications: 0,
         booking: 0,
+        workQueues: 0,
+        approvals: 0,
         bookingExceptions: 0,
       });
     });

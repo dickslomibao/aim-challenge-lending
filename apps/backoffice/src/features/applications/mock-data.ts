@@ -9,6 +9,7 @@ export const mockApplicants: ApplicantDto[] = [
     employer: "Freelance designer",
     email: "joel.reyes@example.test",
     mobile: "+63 917 555 0102",
+    disbursementAccount: "009876543210",
   },
   {
     id: "50000000-0000-4000-8000-000000000001",
@@ -17,6 +18,7 @@ export const mockApplicants: ApplicantDto[] = [
     employer: "Ayala Land Inc.",
     email: "maria.santos@example.test",
     mobile: "+63 917 555 0101",
+    disbursementAccount: "001234567890",
   },
   {
     id: "50000000-0000-4000-8000-000000000003",
@@ -25,6 +27,7 @@ export const mockApplicants: ApplicantDto[] = [
     employer: "Villanueva Trading",
     email: "rosa.villanueva@example.test",
     mobile: "+63 917 555 0103",
+    disbursementAccount: "005551234567",
   },
 ];
 
@@ -60,6 +63,10 @@ const base = {
   offer: null,
   agreement: null,
   booking: null,
+  recommendation: null,
+  recommendations: [],
+  infoRequests: [],
+  approvedTerms: null,
 };
 
 /** Maria's disclosure: ₱8,050.00 a month over 24 months. */
@@ -238,7 +245,7 @@ const agreement = {
   envelopeId: "ENV-000001",
   certificate: "CERT-000001-aaaaaaaaaaaa",
   signedAt: "2026-11-28T02:50:00.000Z",
-  sentBy: { id: "u-paolo", name: "Paolo Tan" },
+  sentBy: null,
   channel: "email" as const,
   sentTo: "maria.santos@example.test",
   sentAt: "2026-11-28T02:49:00.000Z",
@@ -265,9 +272,9 @@ export const mariaSigned: ApplicationDetailDto = {
     ...mariaApproved.history,
     {
       at: agreement.sentAt,
-      actor: agreement.sentBy,
+      actor: null,
       action: "sent_for_signature",
-      detail: { channel: "email", to: "maria.santos@example.test" },
+      detail: { channel: "email", to: "maria.santos@example.test", automatic: true },
     },
     {
       at: agreement.signedAt,
@@ -320,6 +327,64 @@ export const mariaBooked: ApplicationDetailDto = {
   ],
 };
 
+/** Joel's first recommendation: a counter-offer by Paolo, awaiting approval. */
+const joelRound1: NonNullable<ApplicationDetailDto["recommendation"]> = {
+  round: 1,
+  outcome: "counter_offer",
+  amount: "120000.00",
+  tenorMonths: 36,
+  rate: "1.60",
+  monthlyPayment: "5253.33",
+  reason: {
+    code: "CO_THIN_FILE_LIMIT",
+    staff: "Lower amount while the credit history is short.",
+  },
+  note: "Thin file: lower amount while the credit history grows.",
+  recommendedBy: { id: "u-paolo", name: "Paolo Tan" },
+  recommendedAt: "2026-11-28T04:00:00.000Z",
+  decision: null,
+  decidedBy: null,
+  decidedAt: null,
+  decisionNote: null,
+};
+
+/** Joel's counter-offer recommended by Paolo, awaiting approval. */
+export const joelRecommended: ApplicationDetailDto = {
+  ...joelReferred,
+  status: "recommended",
+  recommendation: joelRound1,
+  recommendations: [joelRound1],
+  history: [
+    ...joelReferred.history,
+    {
+      at: "2026-11-28T04:00:00.000Z",
+      actor: { id: "u-paolo", name: "Paolo Tan" },
+      action: "recommended",
+      detail: { outcome: "counter_offer", amount: "120000.00", reasonCode: "CO_THIN_FILE_LIMIT" },
+    },
+  ],
+};
+
+/** Reason codes the officer can give (GET /applications/review-reasons). */
+export const mockReviewReasons = [
+  {
+    code: "OVR_INCOME_VERIFIED",
+    type: "override",
+    staff: "Income verified from documents supports a different outcome.",
+  },
+  {
+    code: "CO_AFFORDABILITY",
+    type: "counterOffer",
+    staff: "Lower amount or longer tenor keeps repayments affordable.",
+  },
+  {
+    code: "CO_THIN_FILE_LIMIT",
+    type: "counterOffer",
+    staff: "Lower amount while the credit history is short.",
+  },
+  { code: "SC_LOW_SCORE", type: "decline", staff: "Score below 600." },
+] as const;
+
 export const mockApplicationDtos = [mariaBureauDown, joelReferred, mariaApproved];
 
 /** A list row for one application, as GET /applications returns it. */
@@ -331,6 +396,7 @@ export const toSummaryDto = (a: ApplicationDetailDto): ApplicationSummaryDto => 
   product: { code: a.product.code, name: a.product.name },
   amount: a.amount,
   tenorMonths: a.tenorMonths,
+  approvedTerms: a.approvedTerms,
   createdAt: a.createdAt,
   booking: a.booking
     ? {
@@ -344,7 +410,45 @@ export const toSummaryDto = (a: ApplicationDetailDto): ApplicationSummaryDto => 
         bookedAt: a.booking.bookedAt,
       }
     : null,
+  recommendation: a.recommendation
+    ? {
+        outcome: a.recommendation.outcome,
+        amount: a.recommendation.amount,
+        by: a.recommendation.recommendedBy.name,
+      }
+    : null,
 });
 
 /** List rows for the details above, newest first. */
 export const mockSummaries = mockApplicationDtos.map(toSummaryDto);
+
+/** Rina returned round 1 ("Check the employer"); the case is referred again. */
+export const joelReturned: ApplicationDetailDto = {
+  ...joelReferred,
+  recommendation: {
+    ...joelRound1,
+    decision: "returned",
+    decidedBy: { id: "u-rina", name: "Rina Aquino" },
+    decidedAt: "2026-11-28T05:00:00.000Z",
+    decisionNote: "Check the employer",
+  },
+  recommendations: [
+    {
+      ...joelRound1,
+      decision: "returned",
+      decidedBy: { id: "u-rina", name: "Rina Aquino" },
+      decidedAt: "2026-11-28T05:00:00.000Z",
+      decisionNote: "Check the employer",
+    },
+  ],
+};
+
+/** Round 2 after the return: ₱100,000, awaiting approval; round 1 keeps its reason. */
+export const joelRound2: ApplicationDetailDto = {
+  ...joelRecommended,
+  recommendation: { ...joelRound1, round: 2, amount: "100000.00", monthlyPayment: "4377.78" },
+  recommendations: [
+    joelReturned.recommendations[0]!,
+    { ...joelRound1, round: 2, amount: "100000.00", monthlyPayment: "4377.78" },
+  ],
+};

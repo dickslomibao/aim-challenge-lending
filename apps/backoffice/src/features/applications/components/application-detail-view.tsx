@@ -3,10 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
 
 import { Badge } from "@whitebank/ui/components/badge";
+import { cn } from "@whitebank/ui/lib/utils";
 import { Skeleton } from "@whitebank/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@whitebank/ui/components/tabs";
 import {
@@ -27,6 +28,9 @@ import { applicationQuery } from "../queries";
 import type { ApplicationDetail, Decision, RuleResult } from "../types";
 import { LoadError, NoAccess } from "./access-states";
 import { NextStepPanel } from "./next-step-panel";
+import { shownTerms } from "../types";
+import { ReasonCodeList } from "./reason-code-list";
+import { RevealAccount } from "./step-parts";
 import { StatusBadge } from "./status-badge";
 
 /** Applications › one application: the request, its automated decision and its history. */
@@ -94,7 +98,7 @@ function Detail({ application: a }: { application: ApplicationDetail }) {
       <PageHeader
         title={`${a.reference} · ${a.applicant.name}`}
         description={t("submittedBy", { name: a.createdBy.name, at: when(a.createdAt) })}
-        actions={<StatusBadge status={a.status} />}
+        titleAddon={<StatusBadge status={a.status} size="lg" />}
       />
       <KeyFacts application={a} />
       <NextStepPanel application={a} />
@@ -135,14 +139,25 @@ function KeyFacts({ application: a }: { application: ApplicationDetail }) {
   const ta = useTranslations("applications");
   const peso = usePeso();
   const d = a.decision;
+  // Once approved, the approved terms; the request stays as submitted (Request panel).
+  const shown = shownTerms(a);
+  const priced = a.agreement?.disclosure ?? a.offer;
+  const rate = priced?.rate ?? d.rate;
+  const payment = priced?.monthlyPayment ?? d.monthlyPayment;
   const facts: [string, ReactNode, string?][] = [
-    [t("fields.amount"), peso(a.amount)],
-    [t("fields.tenor"), ta("tenorMonths", { months: a.tenorMonths })],
     [
-      t("repayment"),
-      d.monthlyPayment ? peso(d.monthlyPayment) : "—",
-      d.rate ? t("ratePerMonth", { rate: d.rate }) : undefined,
+      t("fields.amount"),
+      peso(shown.amount),
+      shown.amount !== a.amount ? t("requested", { value: peso(a.amount) }) : undefined,
     ],
+    [
+      t("fields.tenor"),
+      ta("tenorMonths", { months: shown.tenorMonths }),
+      shown.tenorMonths !== a.tenorMonths
+        ? t("requested", { value: ta("tenorMonths", { months: a.tenorMonths }) })
+        : undefined,
+    ],
+    [t("repayment"), payment ? peso(payment) : "—", rate ? t("ratePerMonth", { rate }) : undefined],
     [
       t("score"),
       d.score ?? t("notScored"),
@@ -227,16 +242,7 @@ function DecisionPanel({ decision: d }: { decision: Decision }) {
       <div className="space-y-2">
         <h3 className="text-sm font-medium">{t("reasons")}</h3>
         {d.reasonCodes.length ? (
-          <ul className="space-y-2" data-testid="reason-codes">
-            {d.reasonCodes.map((r) => (
-              <li key={r.code} className="flex flex-col gap-0.5 text-sm sm:flex-row sm:gap-3">
-                <code className="w-fit rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-                  {r.code}
-                </code>
-                <span className="text-muted-foreground">{r.staff}</span>
-              </li>
-            ))}
-          </ul>
+          <ReasonCodeList codes={d.reasonCodes} testId="reason-codes" />
         ) : (
           <p className="text-sm text-muted-foreground">{t("noReasons")}</p>
         )}
@@ -411,41 +417,132 @@ function History({ application: a }: { application: ApplicationDetail }) {
   const t = useTranslations("applications.detail");
   const ts = useTranslations("applications.status");
   const tc = useTranslations("applications.channels");
+  const ti = useTranslations("applications.infoItems");
+  const peso = usePeso();
   const when = useWhen();
+  const { ref: listRef, cols } = useColumns<HTMLOListElement>();
   return (
     <Panel title={t("history")} testId="history">
-      <ol className="flex flex-col gap-4">
-        {a.history.map((e, index) => (
-          <li key={`${e.at}-${index}`} className="flex flex-col gap-0.5 border-l-2 pl-3 text-sm">
-            <p className="font-medium">
-              {e.action === "decided"
-                ? t("events.decided", { outcome: e.outcome ? ts(e.outcome) : "—" })
-                : e.action === "signed" && e.signer
-                  ? t("events.signedBy", { name: e.signer })
-                  : t(`events.${e.action}`)}
-            </p>
-            {e.delivery ? (
-              <p className="text-xs text-muted-foreground">
-                {e.delivery.to
-                  ? t("deliveryTo", {
-                      channel: tc(e.delivery.channel),
-                      to: e.delivery.to,
-                    })
-                  : tc(e.delivery.channel)}
-              </p>
-            ) : null}
-            {e.note ? <p className="font-mono text-xs text-muted-foreground">{e.note}</p> : null}
-            {e.reasonCodes.length ? (
-              <p className="font-mono text-xs text-muted-foreground">{e.reasonCodes.join(", ")}</p>
-            ) : null}
-            <p className="text-xs text-muted-foreground">
-              {e.action === "signed"
-                ? when(e.at)
-                : `${e.actor?.name ?? t("system")} · ${when(e.at)}`}
-            </p>
-          </li>
-        ))}
+      {/*
+        A timeline read like text: each row runs left to right, cards joined through their middle,
+        and a return line runs from the end of a row back to the start of the next. Cards in a row
+        share its height. In one column (narrow screens) the cards simply stack, with no lines.
+      */}
+      <ol
+        ref={listRef}
+        className={cn("grid", cols > 1 ? "gap-8" : "gap-3")}
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+      >
+        {a.history.map((e, index) => {
+          const row = Math.floor(index / cols);
+          const k = index % cols;
+          const hasNext = index < a.history.length - 1;
+          const rowEnd = k === cols - 1;
+          const last = !hasNext;
+          return (
+            <li
+              key={`${e.at}-${index}`}
+              className="relative flex"
+              style={{ gridRow: row + 1, gridColumn: k + 1 }}
+            >
+              {hasNext && !rowEnd ? (
+                // To the next card in this row, through the middle.
+                <span
+                  className="absolute top-1/2 left-full h-px w-8 bg-border"
+                  data-testid="history-line"
+                  aria-hidden
+                />
+              ) : null}
+              {cols > 1 && row > 0 && k === 0 ? (
+                // The return line in the gap above: down from the previous row's last card,
+                // back to the left, and down into this card.
+                <span
+                  className="absolute bottom-full left-1/2 h-8"
+                  data-testid="history-return"
+                  style={{ width: `calc((100% + 2rem) * ${cols - 1})` }}
+                  aria-hidden
+                >
+                  <span className="absolute top-0 right-0 h-1/2 w-px bg-border" />
+                  <span className="absolute top-1/2 right-0 left-0 h-px -translate-y-1/2 bg-border" />
+                  <span className="absolute bottom-0 left-0 h-1/2 w-px bg-border" />
+                </span>
+              ) : null}
+              <div
+                className={cn(
+                  "flex w-full flex-col gap-0.5 rounded-lg border bg-card px-3 py-2 text-sm",
+                  last && "border-primary",
+                )}
+              >
+                <p className="font-medium">
+                  {e.action === "decided"
+                    ? t("events.decided", { outcome: e.outcome ? ts(e.outcome) : "—" })
+                    : e.action === "signed" && e.signer
+                      ? t("events.signedBy", { name: e.signer })
+                      : e.automatic && e.action === "sent_for_signature"
+                        ? t("events.sentAutomatically")
+                        : e.automatic && e.action === "signature_failed"
+                          ? t("events.sendFailedAutomatically")
+                          : t(`events.${e.action}`)}
+                </p>
+                {e.delivery ? (
+                  <p className="text-xs text-muted-foreground">
+                    {e.delivery.to
+                      ? t("deliveryTo", {
+                          channel: tc(e.delivery.channel),
+                          to: e.delivery.to,
+                        })
+                      : tc(e.delivery.channel)}
+                  </p>
+                ) : null}
+                {e.items.length ? (
+                  <p className="text-xs text-muted-foreground">
+                    {e.items.map((i) => ti(i)).join(", ")}
+                  </p>
+                ) : null}
+                {e.amount ? (
+                  <p className="text-xs text-muted-foreground">{peso(e.amount)}</p>
+                ) : null}
+                {e.account ? (
+                  <p className="text-xs text-muted-foreground">
+                    <RevealAccount account={e.account} />
+                  </p>
+                ) : null}
+                {e.note ? (
+                  <p className="font-mono text-xs text-muted-foreground">{e.note}</p>
+                ) : null}
+                {e.reasonCodes.length ? (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {e.reasonCodes.join(", ")}
+                  </p>
+                ) : null}
+                <p className="text-xs text-muted-foreground">
+                  {e.action === "signed"
+                    ? when(e.at)
+                    : `${e.actor?.name ?? t("system")} · ${when(e.at)}`}
+                </p>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </Panel>
   );
+}
+
+/** Columns that fit the element's width (about 15rem a card), kept up to date as it resizes. */
+function useColumns<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [cols, setCols] = useState(1);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => setCols(Math.max(1, Math.min(4, Math.floor((el.clientWidth + 32) / 272))));
+    fit();
+    // The tab is mounted hidden (width 0), so its width is followed as it is shown or resized.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, cols };
 }

@@ -23,7 +23,9 @@ import {
   type RuleResult,
 } from "../decisioning/decide";
 import { loadDecisionRuleSet } from "../decisioning/decision-rule-set";
-import { buildDisclosure, type Disclosure } from "./disclosure";
+import { type Disclosure } from "./disclosure";
+import { infoRequestsFrom, type InfoRequestView } from "./info-items";
+import { OFFER_COLUMNS, OFFER_JOIN, offeredDisclosure, type OfferRow } from "./offer-terms";
 import { checkLimits, checkShape, type ApplicationRequest } from "./validate";
 
 /** Version of the terms and conditions the consent refers to (prototype: v3.2). */
@@ -38,7 +40,8 @@ export type ApplicationStatus =
   | "signed"
   | "booking_requested"
   | "booking_failed"
-  | "booked";
+  | "booked"
+  | "recommended";
 
 export type HistoryAction =
   | "submitted"
@@ -48,7 +51,34 @@ export type HistoryAction =
   | "booking_requested"
   | "booking_failed"
   | "booked"
-  | "sent_for_signature";
+  | "sent_for_signature"
+  | "info_requested"
+  | "info_received"
+  | "recommended"
+  | "approval_approved"
+  | "approval_declined"
+  | "approval_returned";
+
+export type RecommendationOutcome = "approve" | "counter_offer" | "decline";
+
+/** The officer's recommendation on a referred case and the approver's decision on it. */
+export type RecommendationView = {
+  /** 1 for the first recommendation; each one after a Return is the next round. */
+  round: number;
+  outcome: RecommendationOutcome;
+  amount: string | null;
+  tenorMonths: number | null;
+  rate: string | null;
+  monthlyPayment: string | null;
+  reason: { code: string; staff: string };
+  note: string;
+  recommendedBy: { id: string; name: string };
+  recommendedAt: string;
+  decision: "approved" | "declined" | "returned" | null;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+};
 
 export type AgreementView = {
   disclosure: Disclosure;
@@ -56,7 +86,8 @@ export type AgreementView = {
   envelopeId: string;
   certificate: string;
   signedAt: string;
-  sentBy: { id: string; name: string };
+  /** The officer who sent it on a retry; null when the system sent it on approval. */
+  sentBy: { id: string; name: string } | null;
   /** How it was sent; null for agreements signed before the channel was recorded. */
   channel: "email" | "sms" | "in_branch" | null;
   sentTo: string | null;
@@ -82,6 +113,8 @@ export type ApplicantView = {
   employer: string;
   email: string | null;
   mobile: string | null;
+  /** The account the borrower chose for the disbursement. */
+  disbursementAccount: string | null;
 };
 
 export const APPLICATION_STATUSES: ApplicationStatus[] = [
@@ -92,6 +125,7 @@ export const APPLICATION_STATUSES: ApplicationStatus[] = [
   "booking_requested",
   "booking_failed",
   "booked",
+  "recommended",
 ];
 
 /** What a closing work list needs about the booking, without opening the application. */
@@ -116,9 +150,16 @@ export type ApplicationSummary = {
   tenorMonths: number;
   createdAt: string;
   booking: BookingSummary | null;
+  /** For the Approvals list: what was recommended and by whom, while a recommendation exists. */
+  recommendation: { outcome: RecommendationOutcome; amount: string | null; by: string } | null;
+  /**
+   * The terms an approver approved (a counter-offer or approve-as-requested round); null
+   * otherwise. Pages show these once approved; `amount` and `tenorMonths` stay as requested.
+   */
+  approvedTerms: { amount: string; tenorMonths: number } | null;
 };
 
-export type ApplicationDetail = Omit<ApplicationSummary, "booking"> & {
+export type ApplicationDetail = Omit<ApplicationSummary, "booking" | "recommendation"> & {
   applicant: ApplicantView;
   product: { code: string; name: string; version: number };
   purpose: string;
@@ -134,6 +175,12 @@ export type ApplicationDetail = Omit<ApplicationSummary, "booking"> & {
   offer: Disclosure | null;
   agreement: AgreementView | null;
   booking: BookingView | null;
+  /** The latest round (the one an approver acts on, or the decided one). */
+  recommendation: RecommendationView | null;
+  /** Every round, oldest first; returned rounds keep their reason for return. */
+  recommendations: RecommendationView[];
+  /** Documents requested from the borrower and whether each has arrived (F2 steps 3–5). */
+  infoRequests: InfoRequestView[];
   decision: {
     outcome: "approved" | "referred" | "declined";
     score: number | null;
@@ -176,6 +223,11 @@ type SummaryRow = {
   b_reference?: string | null;
   b_failure?: BookingView["failureReason"];
   b_booked_at?: Date | null;
+  r_outcome?: RecommendationOutcome | null;
+  r_amount?: string | null;
+  r_by?: string | null;
+  approved_amount?: string | null;
+  approved_tenor_months?: number | null;
 };
 
 const toSummary = (r: SummaryRow): ApplicationSummary => ({
@@ -199,6 +251,13 @@ const toSummary = (r: SummaryRow): ApplicationSummary => ({
         bookedAt: r.b_booked_at?.toISOString() ?? null,
       }
     : null,
+  recommendation: r.r_outcome
+    ? { outcome: r.r_outcome, amount: r.r_amount ?? null, by: r.r_by ?? "" }
+    : null,
+  approvedTerms:
+    r.approved_amount && r.approved_tenor_months
+      ? { amount: r.approved_amount, tenorMonths: r.approved_tenor_months }
+      : null,
 });
 
 const SUMMARY_SELECT = `
@@ -207,14 +266,58 @@ const SUMMARY_SELECT = `
          a.created_at, b.status AS b_status, b.disbursement_account AS b_account,
          bm.full_name AS b_requested_by, bc.full_name AS b_checked_by,
          b.core_account_number AS b_core_account, b.disbursement_reference AS b_reference,
-         b.failure_reason AS b_failure, b.booked_at AS b_booked_at
+         b.failure_reason AS b_failure, b.booked_at AS b_booked_at,
+         r.outcome AS r_outcome, r.amount::text AS r_amount, ru.full_name AS r_by,
+         ro.amount::text AS approved_amount, ro.tenor_months AS approved_tenor_months
     FROM applications a
     JOIN applicants ap ON ap.id = a.applicant_id
     JOIN product_versions v ON v.id = a.product_version_id
     JOIN products p ON p.id = v.product_id
     LEFT JOIN bookings b ON b.application_id = a.id
     LEFT JOIN users bm ON bm.id = b.requested_by
-    LEFT JOIN users bc ON bc.id = b.checked_by`;
+    LEFT JOIN users bc ON bc.id = b.checked_by
+    LEFT JOIN LATERAL (
+      SELECT outcome, amount, recommended_by FROM recommendations
+       WHERE application_id = a.id ORDER BY round DESC LIMIT 1) r ON true
+    LEFT JOIN users ru ON ru.id = r.recommended_by
+    ${OFFER_JOIN}`;
+
+type RoundRow = {
+  round: number;
+  outcome: RecommendationOutcome;
+  amount: string | null;
+  tenor_months: number | null;
+  rate: string | null;
+  monthly_payment: string | null;
+  reason_code: string;
+  reason_staff: string;
+  note: string;
+  recommended_by: string;
+  recommended_by_name: string;
+  recommended_at: Date;
+  decision: RecommendationView["decision"];
+  decided_by: string | null;
+  decided_by_name: string | null;
+  decided_at: Date | null;
+  decision_note: string | null;
+};
+
+const toRecommendationView = (r: RoundRow): RecommendationView => ({
+  round: r.round,
+  outcome: r.outcome,
+  amount: r.amount,
+  tenorMonths: r.tenor_months,
+  rate: r.rate,
+  monthlyPayment: r.monthly_payment,
+  reason: { code: r.reason_code, staff: r.reason_staff },
+  note: r.note,
+  recommendedBy: { id: r.recommended_by, name: r.recommended_by_name },
+  recommendedAt: r.recommended_at.toISOString(),
+  decision: r.decision,
+  decidedBy: r.decided_by ? { id: r.decided_by, name: r.decided_by_name ?? "" } : null,
+  decidedAt: r.decided_at?.toISOString() ?? null,
+  decisionNote: r.decision_note,
+});
 
 @Injectable()
 export class ApplicationsService {
@@ -239,10 +342,11 @@ export class ApplicationsService {
         employer: string;
         email: string | null;
         mobile: string | null;
+        disbursement_account: string | null;
       }[]
     >(
       `SELECT id, full_name, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth, employer,
-              email, mobile
+              email, mobile, disbursement_account
          FROM applicants WHERE tenant_id = $1 ORDER BY full_name`,
       [tenantId],
     );
@@ -253,6 +357,7 @@ export class ApplicationsService {
       employer: r.employer,
       email: r.email,
       mobile: r.mobile,
+      disbursementAccount: r.disbursement_account,
     }));
   }
 
@@ -378,19 +483,39 @@ export class ApplicationsService {
    * (`booking.create`), check bookings someone else requested and retry failed ones
    * (`booking.check`). Counts for permissions they lack are 0.
    */
-  async nextSteps(
-    me: Principal,
-  ): Promise<{ applications: number; booking: number; bookingExceptions: number }> {
+  async nextSteps(me: Principal): Promise<{
+    applications: number;
+    booking: number;
+    bookingExceptions: number;
+    workQueues: number;
+    approvals: number;
+  }> {
     const has = (p: string) => me.permissions.includes(p);
     const [row] = await this.db.query<
-      { approved: number; signed: number; requested: number; failed: number }[]
+      {
+        approved: number;
+        signed: number;
+        requested: number;
+        failed: number;
+        referred: number;
+        to_approve: number;
+      }[]
     >(
       `SELECT count(*) FILTER (WHERE a.status = 'approved' AND a.created_by = $2)::int AS approved,
               count(*) FILTER (WHERE a.status = 'signed')::int AS signed,
               count(*) FILTER (WHERE a.status = 'booking_requested'
                                  AND b.requested_by <> $2)::int AS requested,
-              count(*) FILTER (WHERE a.status = 'booking_failed')::int AS failed
-         FROM applications a LEFT JOIN bookings b ON b.application_id = a.id
+              count(*) FILTER (WHERE a.status = 'booking_failed')::int AS failed,
+              count(*) FILTER (WHERE a.status = 'referred')::int AS referred,
+              count(*) FILTER (WHERE a.status = 'recommended' AND r.recommended_by <> $2
+                                 AND COALESCE(r.amount, a.amount) <= lim.max_amount)::int
+                AS to_approve
+         FROM applications a
+         LEFT JOIN bookings b ON b.application_id = a.id
+         LEFT JOIN LATERAL (
+           SELECT outcome, amount, recommended_by FROM recommendations
+            WHERE application_id = a.id ORDER BY round DESC LIMIT 1) r ON true
+         LEFT JOIN authority_limits lim ON lim.user_id = $2 AND lim.effective_to IS NULL
         WHERE a.tenant_id = $1`,
       [me.tenantId, me.id],
     );
@@ -399,6 +524,9 @@ export class ApplicationsService {
       booking:
         (has("booking.create") ? row.signed : 0) + (has("booking.check") ? row.requested : 0),
       bookingExceptions: has("booking.check") ? row.failed : 0,
+      // A referred case waits for a recommendation (design 5a), not just for someone to open it.
+      workQueues: has("terms.recommend") ? row.referred : 0,
+      approvals: has("application.approve") ? row.to_approve : 0,
     };
   }
 
@@ -532,6 +660,7 @@ export class ApplicationsService {
         applicant_employer: string;
         applicant_email: string | null;
         applicant_mobile: string | null;
+        applicant_disbursement_account: string | null;
         product_version: number;
         purpose: string;
         monthly_income: string;
@@ -541,26 +670,30 @@ export class ApplicationsService {
         consented_at: Date;
         created_by: string;
         created_by_name: string;
-      })[]
+      } & OfferRow)[]
     >(
       `SELECT a.id, a.reference, a.status, ap.id AS applicant_id, ap.full_name AS applicant_name,
               to_char(ap.date_of_birth, 'YYYY-MM-DD') AS applicant_dob, ap.employer AS applicant_employer,
               ap.email AS applicant_email, ap.mobile AS applicant_mobile,
+              ap.disbursement_account AS applicant_disbursement_account,
               p.code AS product_code, p.name AS product_name, v.version AS product_version,
               a.amount::text AS amount, a.tenor_months, a.purpose, a.monthly_income::text AS monthly_income,
               a.consent_credit_check, a.consent_data_processing, a.consent_terms_version, a.consented_at,
-              a.created_by, u.full_name AS created_by_name, a.created_at
+              a.created_by, u.full_name AS created_by_name, a.created_at, ${OFFER_COLUMNS},
+              ro.amount::text AS approved_amount, ro.tenor_months AS approved_tenor_months
          FROM applications a
          JOIN applicants ap ON ap.id = a.applicant_id
          JOIN product_versions v ON v.id = a.product_version_id
          JOIN products p ON p.id = v.product_id
          JOIN users u ON u.id = a.created_by
+         JOIN decisions d ON d.application_id = a.id
+         ${OFFER_JOIN}
         WHERE a.id = $1 AND a.tenant_id = $2`,
       [id, tenantId],
     );
     if (!row) throw problems.notFound("Application");
 
-    const [[d], events, [agreement], [booking]] = await Promise.all([
+    const [[d], events, [agreement], [booking], rounds] = await Promise.all([
       this.db.query<
         {
           outcome: ApplicationDetail["decision"]["outcome"];
@@ -606,8 +739,8 @@ export class ApplicationsService {
           envelope_id: string;
           certificate: string;
           signed_at: Date;
-          sent_by: string;
-          sent_by_name: string;
+          sent_by: string | null;
+          sent_by_name: string | null;
           channel: AgreementView["channel"];
           sent_to: string | null;
           sent_at: Date | null;
@@ -615,7 +748,7 @@ export class ApplicationsService {
       >(
         `SELECT g.disclosure, g.document_hash, g.envelope_id, g.certificate, g.signed_at, g.sent_by,
                 u.full_name AS sent_by_name, g.channel, g.sent_to, g.sent_at
-           FROM loan_agreements g JOIN users u ON u.id = g.sent_by
+           FROM loan_agreements g LEFT JOIN users u ON u.id = g.sent_by
           WHERE g.application_id = $1`,
         [id],
       ),
@@ -641,6 +774,40 @@ export class ApplicationsService {
            JOIN users m ON m.id = b.requested_by
            LEFT JOIN users c ON c.id = b.checked_by
           WHERE b.application_id = $1`,
+        [id],
+      ),
+      this.db.query<
+        {
+          round: number;
+          outcome: RecommendationOutcome;
+          amount: string | null;
+          tenor_months: number | null;
+          rate: string | null;
+          monthly_payment: string | null;
+          reason_code: string;
+          reason_staff: string;
+          note: string;
+          recommended_by: string;
+          recommended_by_name: string;
+          recommended_at: Date;
+          decision: RecommendationView["decision"];
+          decided_by: string | null;
+          decided_by_name: string | null;
+          decided_at: Date | null;
+          decision_note: string | null;
+        }[]
+      >(
+        `SELECT r.round, r.outcome, r.amount::text AS amount, r.tenor_months, r.rate::text AS rate,
+                r.monthly_payment::text AS monthly_payment, r.reason_code,
+                rc.staff_wording AS reason_staff, r.note, r.recommended_by,
+                ru.full_name AS recommended_by_name, r.recommended_at, r.decision, r.decided_by,
+                du.full_name AS decided_by_name, r.decided_at, r.decision_note
+           FROM recommendations r
+           JOIN reason_codes rc ON rc.code = r.reason_code
+           JOIN users ru ON ru.id = r.recommended_by
+           LEFT JOIN users du ON du.id = r.decided_by
+          WHERE r.application_id = $1
+          ORDER BY r.round`,
         [id],
       ),
     ]);
@@ -673,6 +840,7 @@ export class ApplicationsService {
         employer: row.applicant_employer,
         email: row.applicant_email,
         mobile: row.applicant_mobile,
+        disbursementAccount: row.applicant_disbursement_account,
       },
       product: { code: row.product_code, name: row.product_name, version: row.product_version },
       purpose: row.purpose,
@@ -684,16 +852,11 @@ export class ApplicationsService {
         consentedAt: row.consented_at.toISOString(),
       },
       createdBy: { id: row.created_by, name: row.created_by_name },
-      offer:
-        row.status === "approved" && d.rate && d.monthly_payment
-          ? buildDisclosure({
-              amount: row.amount,
-              tenorMonths: row.tenor_months,
-              rate: d.rate,
-              monthlyPayment: d.monthly_payment,
-              termsVersion: row.consent_terms_version,
-            })
-          : null,
+      // The offered terms: an approved recommendation's, else the decision's (spec "Offer disclosure").
+      offer: row.status === "approved" ? offeredDisclosure(row, row.consent_terms_version) : null,
+      recommendations: rounds.map(toRecommendationView),
+      infoRequests: infoRequestsFrom(events),
+      recommendation: rounds.length ? toRecommendationView(rounds[rounds.length - 1]) : null,
       agreement: agreement
         ? {
             disclosure: agreement.disclosure,
@@ -701,7 +864,9 @@ export class ApplicationsService {
             envelopeId: agreement.envelope_id,
             certificate: agreement.certificate,
             signedAt: agreement.signed_at.toISOString(),
-            sentBy: { id: agreement.sent_by, name: agreement.sent_by_name },
+            sentBy: agreement.sent_by
+              ? { id: agreement.sent_by, name: agreement.sent_by_name ?? "" }
+              : null,
             channel: agreement.channel,
             sentTo: agreement.sent_to,
             sentAt: agreement.sent_at?.toISOString() ?? null,

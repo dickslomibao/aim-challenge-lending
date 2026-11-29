@@ -20,3 +20,13 @@ export function usePeso() {
     }).format(amount as Intl.StringNumericLiteral);
   };
 }
+
+/** The peso sign as the locale writes it (₱), for an amount field's add-on. */
+export function usePesoSign() {
+  const locale = useLocale();
+  return (
+    new Intl.NumberFormat(locale, { style: "currency", currency: "PHP" })
+      .formatToParts(0)
+      .find((part) => part.type === "currency")?.value ?? "PHP"
+  );
+}

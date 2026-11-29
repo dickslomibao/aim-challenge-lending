@@ -31,7 +31,7 @@ import {
 } from "@whitebank/ui/components/sheet";
 import { Switch } from "@whitebank/ui/components/switch";
 
-import { formatAmountInput, parseAmountInput } from "@/lib/money/money";
+import { AmountInput } from "@/components/number-inputs";
 import {
   DEFAULT_LIMIT_ROLES,
   makeUserFormSchema,
@@ -171,21 +171,13 @@ export function UserSheet({
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor="user-limit">{t("approvalLimit")}</FieldLabel>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">
-                        ₱
-                      </span>
-                      <Input
-                        id="user-limit"
-                        inputMode="decimal"
-                        className="pl-6 tabular-nums"
-                        // Shown with thousands separators; held as a decimal string (ADR-003 R5).
-                        value={formatAmountInput(field.value ?? null)}
-                        onChange={(event) => field.onChange(parseAmountInput(event.target.value))}
-                        onBlur={field.onBlur}
-                        aria-invalid={fieldState.invalid}
-                      />
-                    </div>
+                    <AmountInput
+                      id="user-limit"
+                      value={field.value ?? null}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      aria-invalid={fieldState.invalid}
+                    />
                     <FieldDescription>{t("approvalLimitHint")}</FieldDescription>
                     <FieldError errors={errorText(fieldState.error?.message)} />
                   </Field>

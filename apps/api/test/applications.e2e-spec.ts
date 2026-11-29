@@ -154,12 +154,13 @@ describe('Loan applications API (e2e)', () => {
   });
 
   describe('capture and validation', () => {
-    it('creates a valid application with its decision and status (201)', async () => {
+    it('F1 auto-approve: creates a valid application, decided and signed automatically (201)', async () => {
       const res = await submit(body()).expect(201);
       const app1 = res.body as ApplicationDetail;
       expect(app1).toMatchObject({
         reference: expect.stringMatching(/^APP-\d{4,}$/),
-        status: 'approved',
+        // Auto-approved, then sent for e-signature automatically and signed (simulator).
+        status: 'signed',
         amount: '150000.00',
         tenorMonths: 24,
         purpose: 'Home improvement',

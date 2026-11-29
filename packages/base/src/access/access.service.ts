@@ -79,7 +79,7 @@ export class AccessService implements PrincipalResolver {
     return {
       token,
       expiresAt: new Date(exp * 1000).toISOString(),
-      user: this.me(lookup.principal),
+      user: await this.me(lookup.principal),
     };
   }
 
@@ -114,9 +114,15 @@ export class AccessService implements PrincipalResolver {
     return { status: "active", principal };
   }
 
-  me(principal: Principal): MeView {
+  /** The caller, with their current authority limit (spec "Current user"). */
+  async me(principal: Principal): Promise<MeView> {
     const { id, name, email, roleKey, permissions } = principal;
-    return { id, name, email, roleKey, permissions };
+    const [limit] = await this.db.query<{ max_amount: string }[]>(
+      `SELECT max_amount::text AS max_amount FROM authority_limits
+        WHERE user_id = $1 AND effective_to IS NULL`,
+      [id],
+    );
+    return { id, name, email, roleKey, permissions, authorityLimit: limit?.max_amount ?? null };
   }
 
   // ---- reads ------------------------------------------------------------------------------

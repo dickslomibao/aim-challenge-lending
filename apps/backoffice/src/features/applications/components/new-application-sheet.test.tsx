@@ -38,6 +38,30 @@ async function fillMaria(user: ReturnType<typeof userEvent.setup>, amount = "150
 }
 
 describe("New application", () => {
+  it("Letters never reach an amount: ₱ shown, letters dropped, sent as a decimal string", async () => {
+    const { fetchMock } = installFakeApplicationsApi();
+    const user = userEvent.setup();
+    renderWithProviders(<NewApplicationView />, { session: sessions.paolo });
+    await fillMaria(user, "15a0b000");
+    const amount = screen.getByLabelText(m.amount);
+    expect(amount).toHaveValue("150,000");
+    expect(amount.closest("[data-slot=input-group]")).toHaveTextContent("₱");
+    await user.click(screen.getByRole("button", { name: m.submit }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: m.confirm.action }));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ amount: "150000" });
+  });
+
+  it("Tenor takes digits only", async () => {
+    installFakeApplicationsApi();
+    const user = userEvent.setup();
+    renderWithProviders(<NewApplicationView />, { session: sessions.paolo });
+    const tenor = await screen.findByLabelText(m.tenor);
+    await user.type(tenor, "2x4");
+    expect(tenor).toHaveValue("24");
+  });
+
   it("submits after confirmation, closes the sheet and confirms the decided case", async () => {
     const { fetchMock } = installFakeApplicationsApi();
     const user = userEvent.setup();

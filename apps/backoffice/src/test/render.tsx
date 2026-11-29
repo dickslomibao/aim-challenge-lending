@@ -14,6 +14,7 @@ export const sessions = {
     name: "Leo Santiago",
     email: "leo.santiago@whitebank.test",
     roleKey: "tenantAdmin",
+    authorityLimit: null,
     permissions: [
       "users.view",
       "users.manage",
@@ -31,6 +32,7 @@ export const sessions = {
     name: "Read Only",
     email: "viewer@whitebank.test",
     roleKey: "approver",
+    authorityLimit: null,
     permissions: ["users.view", "roles.view"],
   },
   paolo: {
@@ -38,6 +40,7 @@ export const sessions = {
     name: "Paolo Tan",
     email: "paolo.tan@whitebank.test",
     roleKey: "loanOfficer",
+    authorityLimit: null,
     permissions: [
       "application.create",
       "application.view",
@@ -51,6 +54,7 @@ export const sessions = {
     name: "Marco Bautista",
     email: "marco.bautista@whitebank.test",
     roleKey: "opsMaker",
+    authorityLimit: null,
     permissions: ["application.view", "booking.create"],
   },
   lara: {
@@ -58,7 +62,24 @@ export const sessions = {
     name: "Lara Gomez",
     email: "lara.gomez@whitebank.test",
     roleKey: "opsChecker",
+    authorityLimit: null,
     permissions: ["application.view", "booking.check"],
+  },
+  ben: {
+    id: "u-ben",
+    name: "Ben Ocampo",
+    email: "ben.ocampo@whitebank.test",
+    roleKey: "approver",
+    authorityLimit: "100000.00",
+    permissions: ["application.view", "referral.review", "application.approve", "reports.view"],
+  },
+  rina: {
+    id: "u-rina",
+    name: "Rina Aquino",
+    email: "rina.aquino@whitebank.test",
+    roleKey: "approver",
+    authorityLimit: "1000000.00",
+    permissions: ["application.view", "referral.review", "application.approve", "reports.view"],
   },
 } satisfies Record<string, Session>;
 
