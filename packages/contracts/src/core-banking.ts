@@ -24,3 +24,35 @@ export class CoreUnavailableError extends Error {
     this.name = "CoreUnavailableError";
   }
 }
+
+/**
+ * Loan booking in core (PRD LND-BKG-002 to 004). Core owns the account once booked. Every call
+ * carries the booking's idempotency key: repeating a key returns the first result and never
+ * opens a second account or pays out twice.
+ */
+export type OpenLoanAccountRequest = {
+  key: string;
+  customerId: string;
+  coreProductCode: string;
+  /** Decimal strings (ADR-003 R5). */
+  amount: string;
+  tenorMonths: number;
+  rate: string;
+  monthlyPayment: string;
+};
+
+export type DisbursementRequest = {
+  key: string;
+  accountNumber: string;
+  amount: string;
+  /** The borrower's deposit account the money goes to. */
+  toAccount: string;
+};
+
+export interface CoreLoanBooking {
+  openLoanAccount(request: OpenLoanAccountRequest): Promise<{ accountNumber: string }>;
+  disburse(request: DisbursementRequest): Promise<{ reference: string }>;
+}
+
+/** Nest injection token for the CoreLoanBooking implementation. */
+export const CORE_LOAN_BOOKING = "CORE_LOAN_BOOKING";

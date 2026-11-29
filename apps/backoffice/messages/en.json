@@ -7,7 +7,8 @@
   "shell": {
     "toggleSidebar": "Toggle sidebar",
     "sidebar": "Navigation",
-    "sidebarDescription": "Main navigation for WhiteBank Lending."
+    "sidebarDescription": "Main navigation for WhiteBank Lending.",
+    "loading": "Loading the page"
   },
   "nav": {
     "groups": {
@@ -18,7 +19,6 @@
     },
     "sections": {
       "myWork": "My work",
-      "applications": "Applications",
       "closing": "Closing and booking",
       "reports": "Reports",
       "compliance": "Compliance",
@@ -26,10 +26,9 @@
     },
     "items": {
       "dashboard": "Dashboard",
+      "applications": "Applications",
       "workQueues": "Work queues",
       "approvals": "Approvals",
-      "allApplications": "All applications",
-      "newApplication": "New assisted application",
       "booking": "Booking",
       "disbursements": "Disbursements",
       "bookingExceptions": "Booking exceptions",
@@ -46,7 +45,8 @@
       "newApplication": "New application",
       "myQueue": "My queue",
       "pendingApprovals": "Pending approvals"
-    }
+    },
+    "nextStepCount": "{count, plural, one {# case waits for you} other {# cases wait for you}}"
   },
   "user": {
     "signOut": "Sign out"
@@ -148,6 +148,10 @@
       "application_create": {
         "title": "Create applications",
         "description": "Start and submit loan applications."
+      },
+      "application_view": {
+        "title": "View applications",
+        "description": "See loan applications, their decisions and activity history."
       },
       "referral_review": {
         "title": "Review referred cases",
@@ -455,13 +459,23 @@
       "coreCatalogue": {
         "name": "Core banking catalogue",
         "description": "Core product names for Configuration › Products."
+      },
+      "eSignature": {
+        "name": "E-signature",
+        "description": "The borrower accepts and signs the disclosure statement."
+      },
+      "coreBooking": {
+        "name": "Core banking loan booking",
+        "description": "Opens the loan account and disburses when a booking is released."
       }
     },
     "failure": {
       "bureau": "While the bureau is down, applications that need it go to manual review instead of being declined.",
       "kycAml": "While KYC and AML is down, applications go to manual review instead of being declined.",
       "coreCustomer": "While the customer profile is down, applications go to manual review instead of being scored without it.",
-      "coreCatalogue": "While the catalogue is down, products still load and the core product name shows as unavailable."
+      "coreCatalogue": "While the catalogue is down, products still load and the core product name shows as unavailable.",
+      "eSignature": "While e-signature is down, the offer stays approved and can be sent again; nothing is signed twice.",
+      "coreBooking": "While booking is down, the case shows Booking failed with a retry; the same booking key means core never opens a second account. Timeout opens the account and loses the answer."
     },
     "failureTitle": "When it fails",
     "noAccess": {
@@ -477,5 +491,329 @@
       "forbidden": "You don’t have permission to switch simulated services.",
       "failed": "The switch didn’t go through. Try again."
     }
+  },
+  "applications": {
+    "title": "Applications",
+    "description": "Loan applications and their automated decisions.",
+    "new": "New application",
+    "empty": "No applications yet. Start one with New application.",
+    "columns": {
+      "reference": "Reference",
+      "applicant": "Applicant",
+      "product": "Product",
+      "amount": "Amount",
+      "tenor": "Tenor",
+      "status": "Status",
+      "submitted": "Submitted"
+    },
+    "tenorMonths": "{months} months",
+    "viewLabel": "Open application {reference}",
+    "status": {
+      "approved": "Approved",
+      "referred": "Referred",
+      "declined": "Declined",
+      "signed": "Signed",
+      "booking_requested": "Booking requested",
+      "booking_failed": "Booking failed",
+      "booked": "Disbursed"
+    },
+    "noAccess": {
+      "title": "You don't have access to applications.",
+      "description": "Ask your administrator for the View applications permission."
+    },
+    "noCreateAccess": {
+      "title": "You can't create applications.",
+      "description": "Only loan officers start applications."
+    },
+    "loadError": {
+      "title": "Applications could not be loaded.",
+      "retry": "Try again"
+    },
+    "form": {
+      "title": "New application",
+      "description": "For a walk-in or assisted customer. Submitting runs the checks and the automated decision at once.",
+      "customerSection": "Customer",
+      "loanSection": "Loan request",
+      "consentSection": "Consent",
+      "consentHint": "Captured on the customer's behalf.",
+      "applicant": "Applicant",
+      "applicantPlaceholder": "Choose an applicant",
+      "applicantDetails": "Born {dateOfBirth} · {employer}",
+      "product": "Product",
+      "amount": "Amount",
+      "amountHint": "{min} to {max}",
+      "tenor": "Tenor (months)",
+      "tenorHint": "{min} to {max} months",
+      "purpose": "Purpose",
+      "income": "Declared monthly income",
+      "incomeHint": "Used for debt-to-income until income is verified.",
+      "consents": {
+        "creditCheck": "Credit bureau check",
+        "dataProcessing": "Data processing (Data Privacy Act)",
+        "terms": "Terms and conditions {version}"
+      },
+      "submit": "Submit application",
+      "submitting": "Running checks…",
+      "cancel": "Cancel",
+      "confirm": {
+        "title": "Submit this application?",
+        "description": "{applicant}, {amount} over {months} months. The checks and the decision run at once and cannot be undone.",
+        "action": "Submit",
+        "cancel": "Go back"
+      },
+      "errors": {
+        "required": "Required.",
+        "amountOutOfRange": "Enter an amount from {min} to {max}.",
+        "amountInvalid": "Enter a peso amount with at most two decimals.",
+        "tenorOutOfRange": "Enter a whole number of months from {min} to {max}.",
+        "incomeNotPositive": "Enter an income above zero.",
+        "purposeTooLong": "Use at most 120 characters.",
+        "consentRequired": "The customer must give this consent.",
+        "applicantUnknown": "Choose one of the listed applicants.",
+        "productUnknown": "Choose a published product."
+      },
+      "toast": {
+        "forbidden": "You don't have permission to create applications.",
+        "conflict": "This form was already submitted for a different application. Reload the page and try again.",
+        "failed": "The application could not be submitted. Try again.",
+        "created": "{reference} submitted: {status}"
+      }
+    },
+    "detail": {
+      "back": "Back to applications",
+      "submittedBy": "Submitted by {name} · {at}",
+      "notFound": {
+        "title": "Application not found.",
+        "description": "It may have been removed, or the link is wrong."
+      },
+      "request": "Request",
+      "fields": {
+        "applicant": "Applicant",
+        "dateOfBirth": "Date of birth",
+        "employer": "Employer",
+        "product": "Product",
+        "amount": "Amount",
+        "tenor": "Tenor",
+        "purpose": "Purpose",
+        "income": "Declared monthly income",
+        "consents": "Consents"
+      },
+      "productVersion": "{name} · v{version}",
+      "consentsGiven": "Credit check, data processing, terms {version}",
+      "decision": "Decision",
+      "outcome": {
+        "approved": "Auto-approved",
+        "referred": "Referred to a loan officer",
+        "declined": "Declined"
+      },
+      "score": "Score",
+      "grade": "Grade",
+      "rate": "Rate",
+      "ratePerMonth": "{rate}% a month",
+      "repayment": "Monthly repayment",
+      "notScored": "Not scored",
+      "reasons": "Reason codes",
+      "noReasons": "No reason codes: every rule passed.",
+      "manualReview": "Needs manual review: {services} did not answer, so the application was referred instead of declined.",
+      "sources": {
+        "bureau": "the credit bureau",
+        "kycAml": "KYC and AML screening",
+        "coreCustomer": "the core banking customer profile"
+      },
+      "ruleSet": "Rule set v{version} · decided {at}",
+      "rules": "Rule results",
+      "ruleType": {
+        "knockout": "Knockout",
+        "referral": "Referral"
+      },
+      "ruleResult": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "not_evaluated": "Not evaluated"
+      },
+      "scoreLines": "How the score was built",
+      "base": "Base",
+      "total": "Score",
+      "inputs": "Inputs used",
+      "inputFields": {
+        "applicationDate": "Application date",
+        "age": "Age",
+        "ageValue": "{years} years",
+        "yearsAsCustomer": "Years as a customer",
+        "dti": "Debt-to-income",
+        "bureau": "Bureau file",
+        "bureauValue": "{file} file, {months} months, {debts} monthly debts",
+        "kycAml": "KYC and AML",
+        "kycValue": "{identity} · {watchlist}",
+        "identityVerified": "Identity verified",
+        "identityNotVerified": "Identity not verified",
+        "watchlistHit": "watchlist hit",
+        "noWatchlistHit": "no watchlist hit",
+        "customer": "Core customer profile",
+        "customerValue": "Customer since {since}, salary {months} of 6 months",
+        "notCustomer": "Not a customer",
+        "unavailable": "Unavailable"
+      },
+      "history": "Activity",
+      "system": "System",
+      "events": {
+        "submitted": "Submitted the application",
+        "decided": "Decided: {outcome}",
+        "signed": "Accepted and e-signed",
+        "signature_failed": "E-signature failed",
+        "booking_requested": "Booking requested",
+        "booking_failed": "Booking failed",
+        "booked": "Booked and disbursed",
+        "signedBy": "Accepted and e-signed by {name} (borrower)",
+        "sent_for_signature": "Sent for e-signature"
+      },
+      "deliveryTo": "{channel} to {to}",
+      "tabs": {
+        "summary": "Summary",
+        "details": "Decision details",
+        "history": "History ({count})"
+      },
+      "gradeValue": "Grade {grade}",
+      "rulesSummary": "{passed} passed · {failed} failed · {skipped} not evaluated"
+    },
+    "nextStep": {
+      "title": "Next step",
+      "doneTitle": "Loan account",
+      "cancel": "Cancel",
+      "disclosure": {
+        "amount": "Amount",
+        "tenor": "Tenor",
+        "rate": "Rate",
+        "ratePerMonth": "{rate}% a month (add-on)",
+        "monthlyPayment": "Monthly repayment",
+        "totalInterest": "Total interest",
+        "totalRepayable": "Total repayable",
+        "terms": "Terms version"
+      },
+      "sign": {
+        "intro": "Disclosure statement for {name}. The borrower reviews the total cost of credit, accepts and e-signs.",
+        "action": "Send for e-signature",
+        "sending": "Sending…",
+        "confirmTitle": "Send for e-signature?",
+        "confirmDescription": "{name} will accept and sign these terms ({channel}). Booking uses exactly the signed terms.",
+        "waiting": "Waiting for the loan officer to send the disclosure for e-signature.",
+        "channel": "Send by",
+        "to": {
+          "email": "A signing link goes to {to}.",
+          "sms": "A signing link goes by SMS to {to}.",
+          "in_branch": "The borrower signs on the branch device now."
+        }
+      },
+      "agreement": {
+        "signedBy": "Signed by",
+        "borrower": "{name} (borrower)",
+        "signedAt": "Signed",
+        "envelope": "Envelope",
+        "certificate": "Audit certificate",
+        "sentBy": "Sent by",
+        "sentVia": "Sent via"
+      },
+      "request": {
+        "intro": "Signed. Loan operations checks the pre-booking checklist and requests booking.",
+        "checklist": "Pre-booking checklist",
+        "checkApproved": "Decision approved",
+        "checkSigned": "Agreement signed",
+        "checkTerms": "Signed terms match the decision",
+        "account": "Disbursement account",
+        "accountHint": "The borrower's deposit account, 10 to 16 digits.",
+        "errors": {
+          "required": "Enter the disbursement account.",
+          "invalid": "Use 10 to 16 digits."
+        },
+        "action": "Request booking",
+        "sending": "Requesting…",
+        "confirmTitle": "Request booking?",
+        "confirmDescription": "The loan will be disbursed to account {account} once a second person checks it.",
+        "waiting": "Waiting for loan operations to request booking."
+      },
+      "release": {
+        "intro": "Booking requested. A second person checks it, then the loan is booked in core and disbursed.",
+        "makerNote": "You requested this booking. A second person must check it before it is booked.",
+        "action": "Book and disburse",
+        "retry": "Retry booking",
+        "sending": "Booking…",
+        "confirmTitle": "Book and disburse?",
+        "confirmDescription": "Opens the loan account in core banking and disburses to account {account}.",
+        "waiting": "Waiting for a loan operations supervisor to check the booking.",
+        "failed": {
+          "outage": "Core banking was unavailable, so nothing was booked or disbursed twice. Retry the booking when core is back.",
+          "timeout": "Core banking did not answer in time. Retrying is safe: core will not open a second account or pay out twice."
+        }
+      },
+      "booking": {
+        "requestedBy": "Requested by",
+        "checkedBy": "Checked by",
+        "account": "Disbursement account",
+        "coreAccount": "Loan account",
+        "disbursement": "Disbursement reference",
+        "bookedAt": "Booked and disbursed"
+      },
+      "booked": {
+        "intro": "Booked in core and {amount} disbursed."
+      },
+      "toast": {
+        "forbidden": "You don't have permission to do this.",
+        "makerChecker": "A second person must check this booking.",
+        "conflict": "This application has moved on. The page now shows its current state.",
+        "unavailable": "The service is unavailable. Nothing changed twice; try again.",
+        "validation": "Check the highlighted field. The borrower may have no contact for this channel.",
+        "unknown": "That didn't go through. Try again."
+      }
+    },
+    "channels": {
+      "email": "Email link",
+      "sms": "SMS link",
+      "in_branch": "In branch"
+    }
+  },
+  "closing": {
+    "booking": {
+      "title": "Booking",
+      "description": "Signed loans waiting for loan operations: request booking (maker), then a second person books and disburses (checker). Open a case to act.",
+      "empty": "Nothing to book. Signed loans appear here."
+    },
+    "disbursements": {
+      "title": "Disbursements",
+      "description": "Loans booked in core and disbursed, with the loan account and disbursement reference.",
+      "empty": "No disbursements yet."
+    },
+    "exceptions": {
+      "title": "Booking exceptions",
+      "description": "Bookings that failed because core banking was down or did not answer. Retrying is safe: core never opens a second account or pays twice. Open a case to retry.",
+      "empty": "No booking exceptions."
+    },
+    "columns": {
+      "reference": "Reference",
+      "applicant": "Applicant",
+      "amount": "Amount",
+      "tenor": "Tenor",
+      "status": "Status",
+      "next": "Next",
+      "loanAccount": "Loan account",
+      "disbursement": "Disbursement",
+      "toAccount": "To account",
+      "bookedAt": "Booked",
+      "reason": "Reason",
+      "step": "Failed at",
+      "people": "Maker · checker"
+    },
+    "next": {
+      "request": "Request booking (maker)",
+      "release": "Book and disburse (checker, not {name})"
+    },
+    "reason": {
+      "outage": "Core banking unavailable",
+      "timeout": "Core banking did not answer"
+    },
+    "step": {
+      "account": "Opening the loan account",
+      "disbursement": "Disbursing (account already open)"
+    },
+    "people": "{maker} · {checker}"
   }
 }

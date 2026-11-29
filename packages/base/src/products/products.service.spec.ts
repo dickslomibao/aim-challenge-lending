@@ -1,32 +1,8 @@
 import { describe, expect, it } from "@jest/globals";
-import { CoreUnavailableError, type CoreProductCatalog } from "@whitebank/contracts";
+import type { CoreProductCatalog } from "@whitebank/contracts";
 import type { DataSource } from "typeorm";
 
-import { ProductsService, readCoreTimeoutMs, withDeadline } from "./products.service";
-
-describe("withDeadline", () => {
-  it("returns the answer when it arrives in time", async () => {
-    await expect(withDeadline(Promise.resolve("core"), 50)).resolves.toBe("core");
-  });
-
-  it("rejects with a core timeout when the answer never comes", async () => {
-    const hung = new Promise<never>(() => {});
-    await expect(withDeadline(hung, 20)).rejects.toEqual(new CoreUnavailableError("timeout"));
-  });
-
-  it("passes the core's own error through", async () => {
-    const down = Promise.reject(new CoreUnavailableError("outage"));
-    await expect(withDeadline(down, 50)).rejects.toMatchObject({ reason: "outage" });
-  });
-});
-
-describe("readCoreTimeoutMs", () => {
-  it("reads a positive whole number of milliseconds, defaulting to 3000", () => {
-    expect(readCoreTimeoutMs("250")).toBe(250);
-    for (const raw of [undefined, "", "0", "-5", "1.5", "abc"])
-      expect(readCoreTimeoutMs(raw)).toBe(3000);
-  });
-});
+import { ProductsService } from "./products.service";
 
 describe("ProductsService core lookup", () => {
   const row = {

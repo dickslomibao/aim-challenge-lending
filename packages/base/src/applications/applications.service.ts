@@ -1,0 +1,761 @@
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import {
+  CORE_CUSTOMER_PROFILE,
+  CREDIT_BUREAU,
+  KYC_AML_CHECK,
+  CoreUnavailableError,
+  type CoreCustomerProfile,
+  type CreditBureau,
+  type KycAmlCheck,
+} from "@whitebank/contracts";
+import { problems, type Principal } from "@whitebank/core";
+import Decimal from "decimal.js";
+import { DataSource, QueryFailedError, type EntityManager } from "typeorm";
+
+import { CLOCK, type Clock } from "../common/clock";
+import { readDecisionTimeoutMs, withDeadline } from "../common/deadline";
+import {
+  buildInputs,
+  decide,
+  type Decision,
+  type DecisionInputs,
+  type DecisionSource,
+  type RuleResult,
+} from "../decisioning/decide";
+import { loadDecisionRuleSet } from "../decisioning/decision-rule-set";
+import { buildDisclosure, type Disclosure } from "./disclosure";
+import { checkLimits, checkShape, type ApplicationRequest } from "./validate";
+
+/** Version of the terms and conditions the consent refers to (prototype: v3.2). */
+export const TERMS_VERSION = "v3.2";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type ApplicationStatus =
+  | "approved"
+  | "referred"
+  | "declined"
+  | "signed"
+  | "booking_requested"
+  | "booking_failed"
+  | "booked";
+
+export type HistoryAction =
+  | "submitted"
+  | "decided"
+  | "signed"
+  | "signature_failed"
+  | "booking_requested"
+  | "booking_failed"
+  | "booked"
+  | "sent_for_signature";
+
+export type AgreementView = {
+  disclosure: Disclosure;
+  documentHash: string;
+  envelopeId: string;
+  certificate: string;
+  signedAt: string;
+  sentBy: { id: string; name: string };
+  /** How it was sent; null for agreements signed before the channel was recorded. */
+  channel: "email" | "sms" | "in_branch" | null;
+  sentTo: string | null;
+  sentAt: string | null;
+};
+
+export type BookingView = {
+  status: "requested" | "failed" | "booked";
+  disbursementAccount: string;
+  requestedBy: { id: string; name: string };
+  requestedAt: string;
+  checkedBy: { id: string; name: string } | null;
+  coreAccountNumber: string | null;
+  disbursementReference: string | null;
+  failureReason: "outage" | "timeout" | null;
+  bookedAt: string | null;
+};
+
+export type ApplicantView = {
+  id: string;
+  name: string;
+  dateOfBirth: string;
+  employer: string;
+  email: string | null;
+  mobile: string | null;
+};
+
+export const APPLICATION_STATUSES: ApplicationStatus[] = [
+  "approved",
+  "referred",
+  "declined",
+  "signed",
+  "booking_requested",
+  "booking_failed",
+  "booked",
+];
+
+/** What a closing work list needs about the booking, without opening the application. */
+export type BookingSummary = {
+  status: BookingView["status"];
+  disbursementAccount: string;
+  requestedBy: string;
+  checkedBy: string | null;
+  coreAccountNumber: string | null;
+  disbursementReference: string | null;
+  failureReason: BookingView["failureReason"];
+  bookedAt: string | null;
+};
+
+export type ApplicationSummary = {
+  id: string;
+  reference: string;
+  status: ApplicationStatus;
+  applicant: { id: string; name: string };
+  product: { code: string; name: string };
+  amount: string;
+  tenorMonths: number;
+  createdAt: string;
+  booking: BookingSummary | null;
+};
+
+export type ApplicationDetail = Omit<ApplicationSummary, "booking"> & {
+  applicant: ApplicantView;
+  product: { code: string; name: string; version: number };
+  purpose: string;
+  monthlyIncome: string;
+  consents: {
+    creditCheck: boolean;
+    dataProcessing: boolean;
+    termsVersion: string;
+    consentedAt: string;
+  };
+  createdBy: { id: string; name: string };
+  /** The disclosure to sign, while the application is approved and unsigned. */
+  offer: Disclosure | null;
+  agreement: AgreementView | null;
+  booking: BookingView | null;
+  decision: {
+    outcome: "approved" | "referred" | "declined";
+    score: number | null;
+    grade: string | null;
+    band: Decision["band"];
+    rate: string | null;
+    monthlyPayment: string | null;
+    reasonCodes: { code: string; type: string; staff: string }[];
+    unavailable: DecisionSource[];
+    ruleSet: { id: string; version: number };
+    ruleResults: (RuleResult & { name: string })[];
+    scoreLines: { factor: string; name: string; points: number }[];
+    inputs: DecisionInputs;
+    decidedAt: string;
+  };
+  history: {
+    at: string;
+    actor: { id: string; name: string } | null;
+    action: HistoryAction;
+    detail: Record<string, unknown>;
+  }[];
+};
+
+type SummaryRow = {
+  id: string;
+  reference: string;
+  status: ApplicationStatus;
+  applicant_id: string;
+  applicant_name: string;
+  product_code: string;
+  product_name: string;
+  amount: string;
+  tenor_months: number;
+  created_at: Date;
+  b_status?: BookingView["status"] | null;
+  b_account?: string | null;
+  b_requested_by?: string | null;
+  b_checked_by?: string | null;
+  b_core_account?: string | null;
+  b_reference?: string | null;
+  b_failure?: BookingView["failureReason"];
+  b_booked_at?: Date | null;
+};
+
+const toSummary = (r: SummaryRow): ApplicationSummary => ({
+  id: r.id,
+  reference: r.reference,
+  status: r.status,
+  applicant: { id: r.applicant_id, name: r.applicant_name },
+  product: { code: r.product_code, name: r.product_name },
+  amount: r.amount,
+  tenorMonths: r.tenor_months,
+  createdAt: r.created_at.toISOString(),
+  booking: r.b_status
+    ? {
+        status: r.b_status,
+        disbursementAccount: r.b_account ?? "",
+        requestedBy: r.b_requested_by ?? "",
+        checkedBy: r.b_checked_by ?? null,
+        coreAccountNumber: r.b_core_account ?? null,
+        disbursementReference: r.b_reference ?? null,
+        failureReason: r.b_failure ?? null,
+        bookedAt: r.b_booked_at?.toISOString() ?? null,
+      }
+    : null,
+});
+
+const SUMMARY_SELECT = `
+  SELECT a.id, a.reference, a.status, ap.id AS applicant_id, ap.full_name AS applicant_name,
+         p.code AS product_code, p.name AS product_name, a.amount::text AS amount, a.tenor_months,
+         a.created_at, b.status AS b_status, b.disbursement_account AS b_account,
+         bm.full_name AS b_requested_by, bc.full_name AS b_checked_by,
+         b.core_account_number AS b_core_account, b.disbursement_reference AS b_reference,
+         b.failure_reason AS b_failure, b.booked_at AS b_booked_at
+    FROM applications a
+    JOIN applicants ap ON ap.id = a.applicant_id
+    JOIN product_versions v ON v.id = a.product_version_id
+    JOIN products p ON p.id = v.product_id
+    LEFT JOIN bookings b ON b.application_id = a.id
+    LEFT JOIN users bm ON bm.id = b.requested_by
+    LEFT JOIN users bc ON bc.id = b.checked_by`;
+
+@Injectable()
+export class ApplicationsService {
+  private readonly log = new Logger(ApplicationsService.name);
+  private readonly timeoutMs = readDecisionTimeoutMs();
+
+  constructor(
+    private readonly db: DataSource,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(CREDIT_BUREAU) private readonly bureau: CreditBureau,
+    @Inject(KYC_AML_CHECK) private readonly kycAml: KycAmlCheck,
+    @Inject(CORE_CUSTOMER_PROFILE) private readonly core: CoreCustomerProfile,
+  ) {}
+
+  /** The bank's seeded applicants, by name. */
+  async applicants(tenantId: string): Promise<ApplicantView[]> {
+    const rows = await this.db.query<
+      {
+        id: string;
+        full_name: string;
+        date_of_birth: string;
+        employer: string;
+        email: string | null;
+        mobile: string | null;
+      }[]
+    >(
+      `SELECT id, full_name, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth, employer,
+              email, mobile
+         FROM applicants WHERE tenant_id = $1 ORDER BY full_name`,
+      [tenantId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.full_name,
+      dateOfBirth: r.date_of_birth,
+      employer: r.employer,
+      email: r.email,
+      mobile: r.mobile,
+    }));
+  }
+
+  /**
+   * The bank's applications, newest first; `status` is an optional comma-separated filter
+   * (closing work lists). An unknown status is a 400 with `status_invalid`.
+   */
+  async list(tenantId: string, status?: unknown): Promise<ApplicationSummary[]> {
+    let statuses: string[] | null = null;
+    if (status !== undefined && status !== "") {
+      statuses = typeof status === "string" ? status.split(",").map((s) => s.trim()) : [];
+      if (!statuses.length || statuses.some((s) => !APPLICATION_STATUSES.some((k) => k === s)))
+        throw problems.validation([{ field: "status", code: "status_invalid" }]);
+    }
+    const rows = await this.db.query<SummaryRow[]>(
+      `${SUMMARY_SELECT} WHERE a.tenant_id = $1 AND ($2::text[] IS NULL OR a.status = ANY($2))
+        ORDER BY a.created_at DESC, a.reference DESC`,
+      [tenantId, statuses],
+    );
+    return rows.map(toSummary);
+  }
+
+  /**
+   * Validates, decides and stores an application (spec "Application capture", "Automated
+   * decision"). Nothing is written until the decision is made; then one transaction stores the
+   * application, its decision and its history. A repeated submit key returns the first result.
+   */
+  async create(
+    me: Principal,
+    body: unknown,
+  ): Promise<{ created: boolean; application: ApplicationDetail }> {
+    const { errors, request } = checkShape(body);
+
+    if (request.submitKey) {
+      const existing = await this.bySubmitKey(me, request.submitKey);
+      if (existing)
+        return { created: false, application: this.sameRequestOr409(existing, request) };
+    }
+
+    const [version] = request.productCode
+      ? await this.db.query<
+          {
+            id: string;
+            min_amount: string;
+            max_amount: string;
+            min_tenor_months: number;
+            max_tenor_months: number;
+          }[]
+        >(
+          `SELECT v.id, v.min_amount::text AS min_amount, v.max_amount::text AS max_amount,
+                  v.min_tenor_months, v.max_tenor_months
+             FROM products p JOIN product_versions v ON v.product_id = p.id AND v.status = 'published'
+            WHERE p.tenant_id = $1 AND p.code = $2`,
+          [me.tenantId, request.productCode],
+        )
+      : [];
+    if (request.productCode && !version)
+      errors.push({ field: "productCode", code: "product_unknown" });
+
+    const [applicant] = request.applicantId
+      ? await this.db.query<{ date_of_birth: string }[]>(
+          `SELECT to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth FROM applicants
+            WHERE id = $1 AND tenant_id = $2`,
+          [request.applicantId, me.tenantId],
+        )
+      : [];
+    if (request.applicantId && !applicant)
+      errors.push({ field: "applicantId", code: "applicant_unknown" });
+
+    if (version)
+      errors.push(
+        ...checkLimits(request, {
+          minAmount: version.min_amount,
+          maxAmount: version.max_amount,
+          minTenorMonths: version.min_tenor_months,
+          maxTenorMonths: version.max_tenor_months,
+        }),
+      );
+    if (errors.length || !version || !applicant) throw problems.validation(errors);
+    const req = request as ApplicationRequest;
+
+    const ruleSet = await loadDecisionRuleSet(this.db.manager, {
+      tenantId: me.tenantId,
+      productVersionId: version.id,
+    });
+    if (!ruleSet) throw problems.conflict("no_rule_set", "The bank has no published rule set.");
+
+    const sources = await this.gather(req.applicantId);
+    const inputs = buildInputs({
+      applicationDate: this.clock.today(),
+      dateOfBirth: applicant.date_of_birth,
+      application: {
+        amount: req.amount,
+        tenorMonths: req.tenorMonths,
+        monthlyIncome: req.monthlyIncome,
+      },
+      ...sources,
+      rates: ruleSet.rates,
+      autoApproveMaxAmount: ruleSet.autoApproveMaxAmount,
+    });
+    const decision = decide(inputs, ruleSet);
+
+    let id: string;
+    try {
+      id = await this.db.transaction((q) =>
+        this.store(q, me, req, version.id, ruleSet.id, ruleSet.version, inputs, decision),
+      );
+    } catch (error) {
+      // A concurrent first submit with the same key won the race: return its application.
+      if (isSubmitKeyClash(error)) {
+        const existing = await this.bySubmitKey(me, req.submitKey);
+        if (existing) return { created: false, application: this.sameRequestOr409(existing, req) };
+      }
+      throw error;
+    }
+    return { created: true, application: await this.detail(me.tenantId, id) };
+  }
+
+  /**
+   * How many cases wait for this user's next step, keyed by sidebar item (spec "Next-step
+   * counts"). Each count follows a permission the user holds: send approved offers they
+   * created for e-signature (`application.create`), request booking of signed cases
+   * (`booking.create`), check bookings someone else requested and retry failed ones
+   * (`booking.check`). Counts for permissions they lack are 0.
+   */
+  async nextSteps(
+    me: Principal,
+  ): Promise<{ applications: number; booking: number; bookingExceptions: number }> {
+    const has = (p: string) => me.permissions.includes(p);
+    const [row] = await this.db.query<
+      { approved: number; signed: number; requested: number; failed: number }[]
+    >(
+      `SELECT count(*) FILTER (WHERE a.status = 'approved' AND a.created_by = $2)::int AS approved,
+              count(*) FILTER (WHERE a.status = 'signed')::int AS signed,
+              count(*) FILTER (WHERE a.status = 'booking_requested'
+                                 AND b.requested_by <> $2)::int AS requested,
+              count(*) FILTER (WHERE a.status = 'booking_failed')::int AS failed
+         FROM applications a LEFT JOIN bookings b ON b.application_id = a.id
+        WHERE a.tenant_id = $1`,
+      [me.tenantId, me.id],
+    );
+    return {
+      applications: has("application.create") ? row.approved : 0,
+      booking:
+        (has("booking.create") ? row.signed : 0) + (has("booking.check") ? row.requested : 0),
+      bookingExceptions: has("booking.check") ? row.failed : 0,
+    };
+  }
+
+  /** One application with its decision and history, or 404. */
+  async get(tenantId: string, id: string): Promise<ApplicationDetail> {
+    if (!UUID.test(id)) throw problems.notFound("Application");
+    return this.detail(tenantId, id);
+  }
+
+  /** Calls the three sources in parallel; a failure or a missed deadline marks it unavailable. */
+  private async gather(applicantId: string) {
+    const call = async <T>(source: DecisionSource, work: () => Promise<T>) => {
+      try {
+        return { ok: true as const, value: await withDeadline(work(), this.timeoutMs) };
+      } catch (error) {
+        const reason = error instanceof CoreUnavailableError ? error.reason : "unexpected error";
+        this.log.warn(`Decision source ${source} unavailable (${reason}).`);
+        return { ok: false as const };
+      }
+    };
+    const [bureau, kycAml, customer] = await Promise.all([
+      call("bureau", () => this.bureau.getReport(applicantId)),
+      call("kycAml", () => this.kycAml.screen(applicantId)),
+      call("coreCustomer", () => this.core.getProfile(applicantId)),
+    ]);
+    const unavailable: DecisionSource[] = [];
+    if (!bureau.ok) unavailable.push("bureau");
+    if (!kycAml.ok) unavailable.push("kycAml");
+    if (!customer.ok) unavailable.push("coreCustomer");
+    return {
+      bureau: bureau.ok ? bureau.value : null,
+      kycAml: kycAml.ok ? kycAml.value : null,
+      customer: customer.ok ? customer.value : null,
+      unavailable,
+    };
+  }
+
+  private async store(
+    q: EntityManager,
+    me: Principal,
+    req: ApplicationRequest,
+    productVersionId: string,
+    ruleSetId: string,
+    ruleSetVersion: number,
+    inputs: DecisionInputs,
+    d: Decision,
+  ): Promise<string> {
+    const [{ id }] = await q.query<{ id: string }[]>(
+      `INSERT INTO applications (tenant_id, applicant_id, product_version_id, amount, tenor_months,
+         purpose, monthly_income, consent_credit_check, consent_data_processing,
+         consent_terms_version, consented_at, status, created_by, submit_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true, true, $8, now(), $9, $10, $11) RETURNING id`,
+      [
+        me.tenantId,
+        req.applicantId,
+        productVersionId,
+        req.amount,
+        req.tenorMonths,
+        req.purpose,
+        req.monthlyIncome,
+        TERMS_VERSION,
+        d.outcome,
+        me.id,
+        req.submitKey,
+      ],
+    );
+    await q.query(
+      `INSERT INTO decisions (application_id, rule_set_id, rule_set_version, outcome, score, grade,
+         band, rate, monthly_payment, reason_codes, unavailable, inputs, rule_results, score_lines)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [
+        id,
+        ruleSetId,
+        ruleSetVersion,
+        d.outcome,
+        d.score,
+        d.grade,
+        d.band,
+        d.rate,
+        d.monthlyPayment,
+        d.reasonCodes,
+        d.unavailable,
+        JSON.stringify(inputs),
+        JSON.stringify(d.ruleResults),
+        JSON.stringify(d.scoreLines),
+      ],
+    );
+    await q.query(
+      `INSERT INTO application_events (application_id, actor_id, action) VALUES ($1, $2, 'submitted')`,
+      [id, me.id],
+    );
+    await q.query(
+      `INSERT INTO application_events (application_id, actor_id, action, detail)
+       VALUES ($1, NULL, 'decided', $2)`,
+      [id, JSON.stringify({ outcome: d.outcome, reasonCodes: d.reasonCodes })],
+    );
+    return id;
+  }
+
+  private async bySubmitKey(me: Principal, submitKey: string): Promise<ApplicationDetail | null> {
+    const [row] = await this.db.query<{ id: string }[]>(
+      `SELECT id FROM applications WHERE created_by = $1 AND submit_key = $2`,
+      [me.id, submitKey],
+    );
+    return row ? this.detail(me.tenantId, row.id) : null;
+  }
+
+  /** The first application for this key, if the request is the same one; else 409. */
+  private sameRequestOr409(
+    existing: ApplicationDetail,
+    req: Partial<ApplicationRequest>,
+  ): ApplicationDetail {
+    const same =
+      existing.applicant.id === req.applicantId &&
+      existing.product.code === req.productCode &&
+      req.amount !== undefined &&
+      new Decimal(existing.amount).eq(req.amount) &&
+      existing.tenorMonths === req.tenorMonths;
+    if (!same)
+      throw problems.conflict(
+        "submit_key_reused",
+        "This submit key was already used for a different application.",
+      );
+    return existing;
+  }
+
+  private async detail(tenantId: string, id: string): Promise<ApplicationDetail> {
+    const [row] = await this.db.query<
+      (SummaryRow & {
+        applicant_dob: string;
+        applicant_employer: string;
+        applicant_email: string | null;
+        applicant_mobile: string | null;
+        product_version: number;
+        purpose: string;
+        monthly_income: string;
+        consent_credit_check: boolean;
+        consent_data_processing: boolean;
+        consent_terms_version: string;
+        consented_at: Date;
+        created_by: string;
+        created_by_name: string;
+      })[]
+    >(
+      `SELECT a.id, a.reference, a.status, ap.id AS applicant_id, ap.full_name AS applicant_name,
+              to_char(ap.date_of_birth, 'YYYY-MM-DD') AS applicant_dob, ap.employer AS applicant_employer,
+              ap.email AS applicant_email, ap.mobile AS applicant_mobile,
+              p.code AS product_code, p.name AS product_name, v.version AS product_version,
+              a.amount::text AS amount, a.tenor_months, a.purpose, a.monthly_income::text AS monthly_income,
+              a.consent_credit_check, a.consent_data_processing, a.consent_terms_version, a.consented_at,
+              a.created_by, u.full_name AS created_by_name, a.created_at
+         FROM applications a
+         JOIN applicants ap ON ap.id = a.applicant_id
+         JOIN product_versions v ON v.id = a.product_version_id
+         JOIN products p ON p.id = v.product_id
+         JOIN users u ON u.id = a.created_by
+        WHERE a.id = $1 AND a.tenant_id = $2`,
+      [id, tenantId],
+    );
+    if (!row) throw problems.notFound("Application");
+
+    const [[d], events, [agreement], [booking]] = await Promise.all([
+      this.db.query<
+        {
+          outcome: ApplicationDetail["decision"]["outcome"];
+          score: number | null;
+          grade: string | null;
+          band: Decision["band"];
+          rate: string | null;
+          monthly_payment: string | null;
+          reason_codes: string[];
+          unavailable: DecisionSource[];
+          rule_set_id: string;
+          rule_set_version: number;
+          inputs: DecisionInputs;
+          rule_results: RuleResult[];
+          score_lines: { factor: string; points: number }[];
+          decided_at: Date;
+        }[]
+      >(
+        `SELECT outcome, score, grade, band, rate::text AS rate, monthly_payment::text AS monthly_payment,
+                reason_codes, unavailable, rule_set_id, rule_set_version, inputs, rule_results,
+                score_lines, decided_at
+           FROM decisions WHERE application_id = $1`,
+        [id],
+      ),
+      this.db.query<
+        {
+          at: Date;
+          actor_id: string | null;
+          actor_name: string | null;
+          action: HistoryAction;
+          detail: Record<string, unknown>;
+        }[]
+      >(
+        `SELECT e.at, e.actor_id, u.full_name AS actor_name, e.action, e.detail
+           FROM application_events e LEFT JOIN users u ON u.id = e.actor_id
+          WHERE e.application_id = $1 ORDER BY e.at, e.action DESC`,
+        [id],
+      ),
+      this.db.query<
+        {
+          disclosure: Disclosure;
+          document_hash: string;
+          envelope_id: string;
+          certificate: string;
+          signed_at: Date;
+          sent_by: string;
+          sent_by_name: string;
+          channel: AgreementView["channel"];
+          sent_to: string | null;
+          sent_at: Date | null;
+        }[]
+      >(
+        `SELECT g.disclosure, g.document_hash, g.envelope_id, g.certificate, g.signed_at, g.sent_by,
+                u.full_name AS sent_by_name, g.channel, g.sent_to, g.sent_at
+           FROM loan_agreements g JOIN users u ON u.id = g.sent_by
+          WHERE g.application_id = $1`,
+        [id],
+      ),
+      this.db.query<
+        {
+          status: BookingView["status"];
+          disbursement_account: string;
+          requested_by: string;
+          requested_by_name: string;
+          requested_at: Date;
+          checked_by: string | null;
+          checked_by_name: string | null;
+          core_account_number: string | null;
+          disbursement_reference: string | null;
+          failure_reason: BookingView["failureReason"];
+          booked_at: Date | null;
+        }[]
+      >(
+        `SELECT b.status, b.disbursement_account, b.requested_by, m.full_name AS requested_by_name,
+                b.requested_at, b.checked_by, c.full_name AS checked_by_name,
+                b.core_account_number, b.disbursement_reference, b.failure_reason, b.booked_at
+           FROM bookings b
+           JOIN users m ON m.id = b.requested_by
+           LEFT JOIN users c ON c.id = b.checked_by
+          WHERE b.application_id = $1`,
+        [id],
+      ),
+    ]);
+    if (!d) throw new Error(`Application ${id} has no decision.`);
+
+    const [ruleNames, factorNames, reasons] = await Promise.all([
+      this.db.query<{ reason_code: string; name: string }[]>(
+        `SELECT reason_code, name FROM policy_rules WHERE rule_set_id = $1`,
+        [d.rule_set_id],
+      ),
+      this.db.query<{ factor: string; name: string }[]>(
+        `SELECT DISTINCT factor, factor_name AS name FROM scorecard_factors WHERE rule_set_id = $1`,
+        [d.rule_set_id],
+      ),
+      this.db.query<{ code: string; type: string; staff_wording: string }[]>(
+        `SELECT code, type, staff_wording FROM reason_codes WHERE code = ANY($1)`,
+        [d.reason_codes],
+      ),
+    ]);
+    const ruleName = new Map(ruleNames.map((r) => [r.reason_code, r.name]));
+    const factorName = new Map(factorNames.map((f) => [f.factor, f.name]));
+    const reason = new Map(reasons.map((r) => [r.code, r]));
+
+    return {
+      ...toSummary(row),
+      applicant: {
+        id: row.applicant_id,
+        name: row.applicant_name,
+        dateOfBirth: row.applicant_dob,
+        employer: row.applicant_employer,
+        email: row.applicant_email,
+        mobile: row.applicant_mobile,
+      },
+      product: { code: row.product_code, name: row.product_name, version: row.product_version },
+      purpose: row.purpose,
+      monthlyIncome: row.monthly_income,
+      consents: {
+        creditCheck: row.consent_credit_check,
+        dataProcessing: row.consent_data_processing,
+        termsVersion: row.consent_terms_version,
+        consentedAt: row.consented_at.toISOString(),
+      },
+      createdBy: { id: row.created_by, name: row.created_by_name },
+      offer:
+        row.status === "approved" && d.rate && d.monthly_payment
+          ? buildDisclosure({
+              amount: row.amount,
+              tenorMonths: row.tenor_months,
+              rate: d.rate,
+              monthlyPayment: d.monthly_payment,
+              termsVersion: row.consent_terms_version,
+            })
+          : null,
+      agreement: agreement
+        ? {
+            disclosure: agreement.disclosure,
+            documentHash: agreement.document_hash,
+            envelopeId: agreement.envelope_id,
+            certificate: agreement.certificate,
+            signedAt: agreement.signed_at.toISOString(),
+            sentBy: { id: agreement.sent_by, name: agreement.sent_by_name },
+            channel: agreement.channel,
+            sentTo: agreement.sent_to,
+            sentAt: agreement.sent_at?.toISOString() ?? null,
+          }
+        : null,
+      booking: booking
+        ? {
+            status: booking.status,
+            disbursementAccount: booking.disbursement_account,
+            requestedBy: { id: booking.requested_by, name: booking.requested_by_name },
+            requestedAt: booking.requested_at.toISOString(),
+            checkedBy: booking.checked_by
+              ? { id: booking.checked_by, name: booking.checked_by_name ?? "" }
+              : null,
+            coreAccountNumber: booking.core_account_number,
+            disbursementReference: booking.disbursement_reference,
+            failureReason: booking.failure_reason,
+            bookedAt: booking.booked_at?.toISOString() ?? null,
+          }
+        : null,
+      decision: {
+        outcome: d.outcome,
+        score: d.score,
+        grade: d.grade,
+        band: d.band,
+        rate: d.rate,
+        monthlyPayment: d.monthly_payment,
+        reasonCodes: d.reason_codes.map((code) => ({
+          code,
+          type: reason.get(code)?.type ?? "refer",
+          staff: reason.get(code)?.staff_wording ?? code,
+        })),
+        unavailable: d.unavailable,
+        ruleSet: { id: d.rule_set_id, version: d.rule_set_version },
+        ruleResults: d.rule_results.map((r) => ({ ...r, name: ruleName.get(r.code) ?? r.code })),
+        scoreLines: d.score_lines.map((l) => ({
+          ...l,
+          name: factorName.get(l.factor) ?? l.factor,
+        })),
+        inputs: d.inputs,
+        decidedAt: d.decided_at.toISOString(),
+      },
+      history: events.map((e) => ({
+        at: e.at.toISOString(),
+        actor: e.actor_id ? { id: e.actor_id, name: e.actor_name ?? "" } : null,
+        action: e.action,
+        detail: e.detail,
+      })),
+    };
+  }
+}
+
+function isSubmitKeyClash(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  const driver = error.driverError as { code?: string; constraint?: string } | undefined;
+  return driver?.code === "23505" && driver.constraint === "applications_submit_key_unique";
+}

@@ -99,6 +99,7 @@ Every seeded user's password is `DEFAULT_USER_PASSWORD` (`12345678` in the demo)
 | Permission key | Level | Title | Loan officer | Approver | Loan operations | Ops supervisor | Tenant admin |
 |---|---|---|:-:|:-:|:-:|:-:|:-:|
 | `application.create` | manage | Create applications | ✓ | | | | |
+| `application.view` | view | View applications | ✓ | ✓ | ✓ | ✓ | |
 | `referral.review` | manage | Review referred cases | ✓ | ✓ | | | |
 | `terms.recommend` | manage | Recommend amount and terms | ✓ | | | | |
 | `application.approve` | manage | Approve within their limit | | ✓ | | | |
@@ -109,7 +110,7 @@ Every seeded user's password is `DEFAULT_USER_PASSWORD` (`12345678` in the demo)
 | `roles.view` | view | View roles | | | | | ✓ |
 | `roles.manage` | manage | Manage roles (role editor, later) | | | | | ✓ |
 | `permissions.view` | view | View permissions | | | | | ✓ |
-| `products.view` | view | View products | | | | | ✓ |
+| `products.view` | view | View products | ✓ | | | | ✓ |
 | `decisioning.view` | view | View decisioning | | | | | ✓ |
 | `simulators.manage` | manage | Switch simulated services | | | | | ✓ |
 | `reports.view` | view | View reports | | ✓ | | | ✓ |
@@ -287,10 +288,167 @@ erDiagram
 | `product_versions.auto_approve_max_amount` | Per-product auto-approve limit (prototype: PL ₱300,000). | ≥ 0; the seed sets PL v6 to 300000.00. |
 
 Seed: rule set v1 (fixed id `40000000-0000-4000-8000-000000000001`), published 2026-11-01 by Leo
-Santiago: 3 knockouts, 4 referral rules, 10 factor lines, 3 bands, 5 grades. Seeded applicants
-(synthetic, ids `50000000-0000-4000-8000-00000000000{1..3}`: Maria Santos, Joel Reyes, Rosa
-Villanueva) exist only in the simulators until the F1 change stores applicants. Computed with
-rule set v1, Maria scores 746 (A, auto-approve) and Joel 610 (C, refer).
+Santiago: 3 knockouts, 4 referral rules, 10 factor lines, 3 bands, 5 grades. Computed with
+rule set v1 on 28 Nov 2026, Maria scores 746 (A, auto-approve) and Joel 610 (C, refer).
+
+## Applications
+
+Source of truth: `packages/base/src/migrations/1764600000000-create-applications.ts` and
+`1764700000000-create-bookings.ts` and `1764710000000-add-signature-delivery.ts`, the
+applicants seed in `packages/base/src/applicants/seed.ts`, and the decision engine in
+`packages/base/src/decisioning/decide.ts` (a pure function over the stored inputs and a rule set).
+Submitting validates the request, calls the bureau, KYC/AML and core customer simulators (each
+with `DECISION_SERVICE_TIMEOUT_MS`), decides, and then writes the application, its decision and
+two history events in one transaction. After approval (F1 steps 4–6), the e-signature stores the
+signed agreement, and booking with maker-checker opens the loan account in core and disburses.
+
+Status after the decision: `approved → signed → booking_requested → booked`, with
+`booking_failed` when core is down (a checker releases it again with the same idempotency key).
+
+```mermaid
+erDiagram
+  TENANTS ||--o{ APPLICANTS : "has"
+  APPLICANTS ||--o{ APPLICATIONS : "applies in"
+  PRODUCT_VERSIONS ||--o{ APPLICATIONS : "applied against"
+  USERS ||--o{ APPLICATIONS : "created_by"
+  APPLICATIONS ||--|| DECISIONS : "decided by"
+  RULE_SETS ||--o{ DECISIONS : "version used"
+  APPLICATIONS ||--o{ APPLICATION_EVENTS : "history"
+  USERS ||--o{ APPLICATION_EVENTS : "actor (null = system)"
+  APPLICATIONS ||--o| LOAN_AGREEMENTS : "signed as"
+  APPLICATIONS ||--o| BOOKINGS : "booked by"
+  USERS ||--o{ BOOKINGS : "requested_by (maker), checked_by (checker)"
+
+  APPLICANTS {
+    uuid id PK "fixed seed ids"
+    uuid tenant_id FK
+    text full_name
+    date date_of_birth
+    text employer
+    text email "synthetic, for the signing link"
+    text mobile "synthetic, for the SMS link"
+  }
+  APPLICATIONS {
+    uuid id PK
+    uuid tenant_id FK
+    text reference "APP-1001 onwards, unique"
+    uuid applicant_id FK
+    uuid product_version_id FK
+    numeric amount "15,2"
+    int tenor_months
+    text purpose
+    numeric monthly_income "15,2, declared"
+    boolean consent_credit_check
+    boolean consent_data_processing
+    text consent_terms_version
+    timestamptz consented_at
+    text status "approved | referred | declined | signed | booking_requested | booking_failed | booked"
+    uuid created_by FK
+    timestamptz created_at
+    uuid submit_key "unique with created_by"
+  }
+  DECISIONS {
+    uuid id PK
+    uuid application_id FK "unique"
+    uuid rule_set_id FK
+    int rule_set_version
+    text outcome "approved | referred | declined"
+    int score
+    char grade
+    text band
+    numeric rate "5,2, approvals only"
+    numeric monthly_payment "15,2, approvals only"
+    text_array reason_codes
+    text_array unavailable "bureau | kycAml | coreCustomer"
+    jsonb inputs
+    jsonb rule_results
+    jsonb score_lines
+    timestamptz decided_at
+  }
+  APPLICATION_EVENTS {
+    uuid id PK
+    uuid application_id FK
+    timestamptz at
+    uuid actor_id FK "null = system"
+    text action "submitted | decided | sent_for_signature | signed | signature_failed | booking_requested | booking_failed | booked"
+    jsonb detail
+  }
+  LOAN_AGREEMENTS {
+    uuid application_id PK "FK"
+    jsonb disclosure "exact terms signed"
+    char document_hash "SHA-256 of the disclosure"
+    text envelope_id
+    text certificate "audit certificate"
+    timestamptz signed_at
+    uuid sent_by FK
+    text channel "email | sms | in_branch"
+    text sent_to "address or number, null in branch"
+    timestamptz sent_at
+  }
+  BOOKINGS {
+    uuid id PK "idempotency key for core"
+    uuid application_id FK "unique"
+    text status "requested | failed | booked"
+    text disbursement_account "10-16 digits"
+    uuid requested_by FK "maker"
+    timestamptz requested_at
+    uuid checked_by FK "checker, never the maker"
+    text core_account_number
+    text disbursement_reference
+    text failure_reason "outage | timeout"
+    timestamptz booked_at
+  }
+```
+
+| Table | Purpose | Rules (enforced) |
+|---|---|---|
+| `applicants` | Synthetic applicants the officer applies for. | Seeded once (`ON CONFLICT DO NOTHING`). |
+| `applications` | One submitted application; `status` starts as the decision outcome and moves on through signing and booking. | Amount and income > 0; both consents true; status in the list; `UNIQUE (created_by, submit_key)` so a repeated submit returns the first application; `reference` from an owned sequence starting at 1001. Product limits are checked by the API against the published version. |
+| `decisions` | The reproducible decision record: every input read (`inputs`), each rule's result, the score lines, outcome and reason codes, and which sources were unavailable. | One per application; `rate` and `monthly_payment` set if and only if approved. |
+| `application_events` | Activity history (who did what and when). | `action` in the list; `actor_id` null for the system. |
+| `loan_agreements` | The disclosure the borrower accepted and e-signed, with the envelope and audit certificate, and how it was sent (channel, address, time; null for agreements signed before this was recorded). | One per application; booking uses these terms and checks them against the decision. |
+| `bookings` | The booking in core: maker, checker, disbursement account, core account number, disbursement reference, last failure. Its `id` is the idempotency key on every core call. | One per application; `checked_by <> requested_by`; a booked row has an account number, a disbursement reference and a time. |
+
+### Statuses explained
+
+`applications.status`: where the case is now. It only moves forward, by a conditional update in
+one transaction with its history event.
+
+| Value | Badge in the backoffice | Means | Set by | Next |
+|---|---|---|---|---|
+| `approved` | Approved | Auto-approved; the disclosure is ready to sign. | System, on submit | `signed` |
+| `referred` | Referred | Needs a person: grey-zone score, a referral rule, or a service was down (manual review). | System, on submit | Review (item 09, not built) |
+| `declined` | Declined | A knockout failed or the score is below 600. Final. | System, on submit | none |
+| `signed` | Signed | Borrower accepted and e-signed; `loan_agreements` holds the exact terms. | Loan officer (`application.create`) | `booking_requested` |
+| `booking_requested` | Booking requested | Checklist passed; the maker gave the disbursement account; waiting for a second person. | Loan operations (`booking.create`) | `booked` or `booking_failed` |
+| `booking_failed` | Booking failed | Core was down or timed out during release. Nothing was booked or paid twice; a checker can retry. | System, on a core failure during the checker's release | `booked` (retry) or `booking_failed` again |
+| `booked` | Disbursed | Loan account opened in core **and** the money disbursed. Final here; core owns the loan from now on. | Loan operations supervisor (`booking.check`, never the maker) | none |
+
+An e-signature failure does not change the status: the case stays `approved` and a
+`signature_failed` event is added.
+
+`bookings.status`: the booking row, created when the maker requests booking.
+
+| Value | Means | Account opened | Money disbursed | Application status |
+|---|---|---|---|---|
+| `requested` | Waiting for the checker. | No | No | `booking_requested` |
+| `failed` | The last release hit a core outage or timeout (`failure_reason`). | Maybe: a filled `core_account_number` means yes and the disbursement failed | No | `booking_failed` |
+| `booked` | Both core calls succeeded; the account number, disbursement reference and time must all be set (`bookings_booked_complete`). | Yes | Yes | `booked` (Disbursed) |
+
+`decisions.outcome` (`approved`, `referred`, `declined`) is what the automated decision said; it
+never changes after the application moves on, so the decision can be replayed.
+
+`application_events.action`: `submitted` (officer submitted), `decided` (system; outcome and
+reason codes), `sent_for_signature` (officer; channel and address), `signed` (the borrower, so no
+staff actor; envelope id and signer name), `signature_failed` (offer stays approved),
+`booking_requested` (disbursement account), `booking_failed` (reason and step: account or
+disbursement), `booked` (loan account and disbursement reference; shown as "Booked and
+disbursed").
+
+Seed (`seedApplicants`, after the access seed): Maria Santos (born 1990-05-12), Joel Reyes
+(1996-02-20) and Rosa Villanueva (1979-09-03), with synthetic `example.test` emails and
+`+63 917 555 01xx` mobiles (filled in on existing rows that have none), ids `50000000-0000-4000-8000-00000000000{1..3}`,
+the same ids the simulators answer for. Employers are assumptions. Applications are not seeded.
 
 ## How the API uses it
 
@@ -303,6 +461,8 @@ rule set v1, Maria scores 746 (A, auto-approve) and Joel 610 (C, refer).
 | Duplicate email in any letter case → 409 `email_taken`. | `users_tenant_email_unique` + `AccessService.saveUnique` |
 | `GET /products` and `GET /products/:code` need `products.view` and return only the caller's bank's published versions; a core catalogue outage returns the product with no core name and `coreAvailable: false`. | `ProductsService` |
 | `GET /decisioning/config` needs `decisioning.view` and returns the published rule set, reason codes and product limits of the caller's bank. `GET /simulated-services` and `PATCH /simulated-services/:key` need `simulators.manage`. | `DecisioningService`, `SimulatedServicesController` |
+| `GET /applicants` and `POST /applications` need `application.create`; `GET /applications` (optional `status` filter, comma-separated, used by the Closing and booking lists; each row carries a booking summary from `bookings`) `GET /applications/:id` and `GET /applications/next-steps` (sidebar counts of cases waiting for the caller, by permission) need `application.view`. Field errors come back together with stable codes; a bureau, KYC/AML or core customer failure refers the application for manual review instead of declining it. | `ApplicationsService`, `decide` |
+| `POST /applications/:id/signature` needs `application.create`; `POST /applications/:id/booking` needs `booking.create`; `POST /applications/:id/booking/release` needs `booking.check` and refuses the maker (403 `maker_checker`). Each moves the status only from the expected one (409 `not_signable` / `not_bookable`); an e-signature or core failure answers 503 and is recorded. | `BookingService` |
 | Changes to users are saved one at a time per bank, so two admins saving at the same moment can't leave the bank without an admin or give someone two current limits. | `AccessService.lockTenant` (PostgreSQL advisory lock, released when the save ends) |
 
 ## Later (not in the MVP)

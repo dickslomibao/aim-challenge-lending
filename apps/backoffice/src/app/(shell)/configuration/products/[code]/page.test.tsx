@@ -44,7 +44,7 @@ describe("Product page (server)", () => {
   });
 
   it("loads nothing without products.view", async () => {
-    mocks.session.current = sessions.paolo;
+    mocks.session.current = sessions.viewer;
     await ProductPage(params("PL"));
     expect(mocks.getProduct).not.toHaveBeenCalled();
   });

@@ -11,6 +11,8 @@ const PROXIED = new Set([
   "products",
   "decisioning",
   "simulated-services",
+  "applicants",
+  "applications",
 ]);
 
 /**

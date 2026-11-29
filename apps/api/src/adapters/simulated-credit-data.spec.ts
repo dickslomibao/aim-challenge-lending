@@ -1,6 +1,7 @@
 import { APPLICANT_SEED } from '@whitebank/base';
 import { CoreUnavailableError } from '@whitebank/contracts';
 
+import { SimulatedCoreBooking } from './simulated-core-booking';
 import { SimulatedCoreCatalog } from './simulated-core-catalog';
 import {
   describeBureauReport,
@@ -8,6 +9,7 @@ import {
   SimulatedCoreCustomer,
   SimulatedKycAml,
 } from './simulated-credit-data';
+import { SimulatedESignature } from './simulated-e-signature';
 import { SimulatorRegistry } from './simulator-registry';
 
 const { maria, joel, rosa } = APPLICANT_SEED;
@@ -124,14 +126,24 @@ describe('SimulatorRegistry', () => {
     const kyc = new SimulatedKycAml();
     const customer = new SimulatedCoreCustomer();
     const catalogue = new SimulatedCoreCatalog();
-    for (const s of [bureau, kyc, customer, catalogue]) s.mode = 'ok';
+    const esign = new SimulatedESignature();
+    const booking = new SimulatedCoreBooking();
+    for (const s of [bureau, kyc, customer, catalogue, esign, booking])
+      s.mode = 'ok';
     return {
-      r: new SimulatorRegistry(bureau, kyc, customer, catalogue),
+      r: new SimulatorRegistry(
+        bureau,
+        kyc,
+        customer,
+        catalogue,
+        esign,
+        booking,
+      ),
       bureau,
     };
   };
 
-  it('lists the four services in order with their mode', () => {
+  it('lists the six services in order with their mode', () => {
     expect(
       registry()
         .r.list()
@@ -141,6 +153,8 @@ describe('SimulatorRegistry', () => {
       ['kycAml', 'KycAmlCheck', 'ok'],
       ['coreCustomer', 'CoreCustomerProfile', 'ok'],
       ['coreCatalogue', 'CoreProductCatalog', 'ok'],
+      ['eSignature', 'ESignature', 'ok'],
+      ['coreBooking', 'CoreLoanBooking', 'ok'],
     ]);
   });
 

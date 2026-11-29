@@ -2,7 +2,14 @@
  * UI types for Configuration › Simulated services. Every external system in this release is a
  * simulation inside the solution (challenge mechanics); each has a failure switch.
  */
-export const serviceKeys = ["bureau", "kycAml", "coreCustomer", "coreCatalogue"] as const;
+export const serviceKeys = [
+  "bureau",
+  "kycAml",
+  "coreCustomer",
+  "coreCatalogue",
+  "eSignature",
+  "coreBooking",
+] as const;
 export type ServiceKey = (typeof serviceKeys)[number];
 
 export const serviceModes = ["ok", "outage", "timeout"] as const;

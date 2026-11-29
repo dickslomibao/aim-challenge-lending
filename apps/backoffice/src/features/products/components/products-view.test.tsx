@@ -97,7 +97,7 @@ describe("Products page (read-only)", () => {
 
   it("shows no access and loads nothing without products.view", async () => {
     const { fetchMock } = installFakeProductsApi();
-    renderWithProviders(<ProductsView />, { session: sessions.paolo });
+    renderWithProviders(<ProductsView />, { session: sessions.viewer });
     expect(screen.getByText(m.noAccess.title)).toBeInTheDocument();
     expect(screen.queryByTestId("product-row-PL")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();

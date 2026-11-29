@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { navItemClass } from "@/components/nav-styles";
 import { shortcuts } from "@/config/navigation";
+import { useNewApplication } from "@/features/applications/components/new-application-provider";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -18,6 +19,7 @@ import {
 export function NavShortcuts() {
   const t = useTranslations("nav");
   const pathname = usePathname();
+  const openNewApplication = useNewApplication();
 
   return (
     <SidebarGroup className="group-data-[collapsible=icon]:hidden">
@@ -27,6 +29,16 @@ export function NavShortcuts() {
       <SidebarMenu className="gap-[5px]">
         {shortcuts.map((shortcut) => {
           const Icon = shortcut.icon;
+          // New application opens the sheet on the current page; hidden for users who can't create.
+          if (shortcut.key === "newApplication")
+            return openNewApplication ? (
+              <SidebarMenuItem key={shortcut.key}>
+                <SidebarMenuButton onClick={openNewApplication} className={navItemClass}>
+                  <Icon />
+                  <span>{t(`shortcuts.${shortcut.key}`)}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null;
           return (
             <SidebarMenuItem key={shortcut.key}>
               <SidebarMenuButton

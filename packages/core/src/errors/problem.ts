@@ -53,6 +53,9 @@ export const problems = {
     new ProblemException(HttpStatus.NOT_FOUND, "not_found", "Not Found", `${what} was not found.`),
   conflict: (code: string, detail: string) =>
     new ProblemException(HttpStatus.CONFLICT, code, "Conflict", detail),
+  /** An external service needed for this action is down or did not answer in time. */
+  unavailable: (code: string, detail: string) =>
+    new ProblemException(HttpStatus.SERVICE_UNAVAILABLE, code, "Service unavailable", detail),
   validation: (errors: ProblemFieldError[]) =>
     new ProblemException(
       HttpStatus.BAD_REQUEST,

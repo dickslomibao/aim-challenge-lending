@@ -28,6 +28,7 @@ export type StaffUser = {
  */
 export const permissionKeys = [
   "application.create",
+  "application.view",
   "referral.review",
   "terms.recommend",
   "application.approve",

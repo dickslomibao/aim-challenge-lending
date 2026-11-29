@@ -57,10 +57,22 @@ export const mockUsers: StaffUser[] = [
 
 /** Mirrors the seeded `role_permissions` rows in the ERD. */
 export const mockRoles: Role[] = [
-  { key: "loanOfficer", permissions: ["application.create", "referral.review", "terms.recommend"] },
-  { key: "approver", permissions: ["referral.review", "application.approve", "reports.view"] },
-  { key: "opsMaker", permissions: ["booking.create"] },
-  { key: "opsChecker", permissions: ["booking.check"] },
+  {
+    key: "loanOfficer",
+    permissions: [
+      "application.create",
+      "application.view",
+      "referral.review",
+      "terms.recommend",
+      "products.view",
+    ],
+  },
+  {
+    key: "approver",
+    permissions: ["application.view", "referral.review", "application.approve", "reports.view"],
+  },
+  { key: "opsMaker", permissions: ["application.view", "booking.create"] },
+  { key: "opsChecker", permissions: ["application.view", "booking.check"] },
   {
     key: "tenantAdmin",
     permissions: [
@@ -80,6 +92,7 @@ export const mockRoles: Role[] = [
 /** Mirrors the seeded `permissions` catalog in the ERD. */
 export const mockPermissions: Permission[] = [
   { key: "application.create", area: "applications", level: "manage" },
+  { key: "application.view", area: "applications", level: "view" },
   { key: "referral.review", area: "applications", level: "manage" },
   { key: "terms.recommend", area: "applications", level: "manage" },
   { key: "application.approve", area: "applications", level: "manage" },

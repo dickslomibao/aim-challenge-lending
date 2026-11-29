@@ -5,12 +5,14 @@ import type {
   SimulatorControl,
 } from '@whitebank/contracts';
 
+import { SimulatedCoreBooking } from './simulated-core-booking';
 import { SimulatedCoreCatalog } from './simulated-core-catalog';
 import {
   SimulatedBureau,
   SimulatedCoreCustomer,
   SimulatedKycAml,
 } from './simulated-credit-data';
+import { SimulatedESignature } from './simulated-e-signature';
 import type { SimulatedService } from './simulation';
 
 /**
@@ -26,8 +28,17 @@ export class SimulatorRegistry implements SimulatorControl {
     kycAml: SimulatedKycAml,
     coreCustomer: SimulatedCoreCustomer,
     coreCatalogue: SimulatedCoreCatalog,
+    eSignature: SimulatedESignature,
+    coreBooking: SimulatedCoreBooking,
   ) {
-    this.services = [bureau, kycAml, coreCustomer, coreCatalogue];
+    this.services = [
+      bureau,
+      kycAml,
+      coreCustomer,
+      coreCatalogue,
+      eSignature,
+      coreBooking,
+    ];
   }
 
   list(): SimulatedServiceView[] {

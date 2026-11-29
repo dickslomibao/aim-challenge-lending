@@ -1,4 +1,6 @@
 // Feature modules and migrations.
+export * from "./common/clock";
+export * from "./common/deadline";
 export * from "./access/access.module";
 export * from "./access/access.service";
 export * from "./access/password";
@@ -11,6 +13,12 @@ export * from "./products/products.module";
 export * from "./products/products.service";
 export * from "./products/seed";
 export * from "./applicants/seed-ids";
+export * from "./applicants/seed";
+export * from "./applications/applications.module";
+export * from "./applications/applications.service";
+export * from "./applications/validate";
+export * from "./decisioning/decide";
+export * from "./decisioning/decision-rule-set";
 export * from "./decisioning/decisioning.module";
 export * from "./decisioning/decisioning.service";
 export * from "./decisioning/reason-codes";

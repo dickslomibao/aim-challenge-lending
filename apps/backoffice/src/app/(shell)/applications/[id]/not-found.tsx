@@ -1,0 +1,28 @@
+"use client";
+
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { ArrowLeftIcon } from "lucide-react";
+
+/** Rendered when the application page calls notFound() (the API answered 404). */
+export default function ApplicationNotFound() {
+  const t = useTranslations("applications.detail");
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <Link
+        href="/applications"
+        className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeftIcon className="size-4" aria-hidden />
+        {t("back")}
+      </Link>
+      <div
+        role="status"
+        className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+      >
+        <p className="font-medium">{t("notFound.title")}</p>
+        <p className="text-sm text-muted-foreground">{t("notFound.description")}</p>
+      </div>
+    </div>
+  );
+}

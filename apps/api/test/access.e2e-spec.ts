@@ -247,6 +247,7 @@ describe('Access API (e2e)', () => {
       ).toEqual([
         'application.approve',
         'application.create',
+        'application.view',
         'booking.check',
         'booking.create',
         'decisioning.view',

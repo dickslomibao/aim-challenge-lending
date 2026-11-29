@@ -209,7 +209,7 @@ describe('Decisioning and simulated services API (e2e)', () => {
   });
 
   describe('simulated services', () => {
-    it('lists the four simulators with their mode and seeded responses', async () => {
+    it('lists the six simulators with their mode and seeded responses', async () => {
       const res = await http()
         .get('/simulated-services')
         .set(as('leo'))
@@ -225,6 +225,8 @@ describe('Decisioning and simulated services API (e2e)', () => {
         ['kycAml', 'KycAmlCheck', 'ok'],
         ['coreCustomer', 'CoreCustomerProfile', 'ok'],
         ['coreCatalogue', 'CoreProductCatalog', 'ok'],
+        ['eSignature', 'ESignature', 'ok'],
+        ['coreBooking', 'CoreLoanBooking', 'ok'],
       ]);
       expect(list[1].responses).toContainEqual({
         subject: 'Rosa Villanueva',

@@ -24,9 +24,26 @@ describe("navigation config", () => {
     for (const href of hrefs) expect(href.startsWith("/")).toBe(true);
   });
 
-  it("points every shortcut at a page that is also in the menu", () => {
-    const hrefs = new Set(allItems.map((item) => item.href));
-    for (const shortcut of shortcuts) expect(hrefs.has(shortcut.href)).toBe(true);
+  it("points every shortcut at a menu page or a page under one", () => {
+    const hrefs = allItems.map((item) => item.href).filter((href) => href !== "/");
+    for (const shortcut of shortcuts) {
+      const path = shortcut.href.split("?")[0]!;
+      expect(hrefs.some((href) => path === href || path.startsWith(`${href}/`))).toBe(true);
+    }
+  });
+
+  it("opens the New application sheet from the shortcut", () => {
+    expect(shortcuts.find((s) => s.key === "newApplication")?.href).toBe("/applications?new=1");
+  });
+
+  it("lists Applications under My work, with no separate Applications section", () => {
+    const sections = navigation.flatMap((g) => g.sections);
+    expect(sections.find((s) => s.key === "myWork")?.items[0]).toEqual({
+      key: "applications",
+      href: "/applications",
+    });
+    expect(sections.map((s) => s.key)).not.toContain("applications");
+    expect(allItems.map((item) => item.href)).not.toContain("/applications/new");
   });
 
   it("lists Users and roles under Configuration", () => {

@@ -7,6 +7,8 @@ import {
 } from "@whitebank/contracts";
 import { DataSource } from "typeorm";
 
+import { readCoreTimeoutMs, withDeadline } from "../common/deadline";
+
 export const RISK_GRADES = ["A", "B", "C", "D", "E"] as const;
 export type RiskGrade = (typeof RISK_GRADES)[number];
 
@@ -50,25 +52,6 @@ type Row = {
 
 /** Product codes as the database stores them (migration CHECK): 2 to 6 capital letters. */
 export const PRODUCT_CODE = /^[A-Z]{2,6}$/;
-
-/** How long a product read waits for the core catalogue, in ms (`CORE_TIMEOUT_MS`, default 3000). */
-export function readCoreTimeoutMs(raw = process.env.CORE_TIMEOUT_MS): number {
-  const ms = Number(raw);
-  return Number.isInteger(ms) && ms > 0 ? ms : 3000;
-}
-
-/** Resolves like `work`, or rejects with CoreUnavailableError('timeout') after `ms`. */
-export async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new CoreUnavailableError("timeout")), ms);
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 @Injectable()
 export class ProductsService {

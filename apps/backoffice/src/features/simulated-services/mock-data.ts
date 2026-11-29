@@ -52,4 +52,27 @@ export const mockSimulatedServices: SimulatedServiceDto[] = [
     mode: "ok",
     responses: [{ subject: "CORE-PL-01", response: "Personal loan core product" }],
   },
+  {
+    key: "eSignature",
+    port: "ESignature",
+    mode: "ok",
+    responses: [
+      {
+        subject: "Any disclosure",
+        response: "Signed by the borrower at once, with an envelope and an audit certificate.",
+      },
+    ],
+  },
+  {
+    key: "coreBooking",
+    port: "CoreLoanBooking",
+    mode: "ok",
+    responses: [
+      {
+        subject: "Any booking",
+        response:
+          "Opens a loan account and disburses; a repeated booking key returns the first result.",
+      },
+    ],
+  },
 ];

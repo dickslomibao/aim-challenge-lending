@@ -29,7 +29,14 @@ describe("Simulated services page", () => {
     await setup();
     expect(screen.getByRole("heading", { level: 1, name: m.title })).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent(m.banner);
-    for (const key of ["bureau", "kycAml", "coreCustomer", "coreCatalogue"] as const) {
+    for (const key of [
+      "bureau",
+      "kycAml",
+      "coreCustomer",
+      "coreCatalogue",
+      "eSignature",
+      "coreBooking",
+    ] as const) {
       const card = screen.getByTestId(`service-${key}`);
       expect(within(card).getByRole("heading", { name: m.services[key].name })).toBeInTheDocument();
       expect(within(card).getByTestId(`mode-${key}`)).toHaveTextContent(m.modes.ok);
@@ -39,6 +46,9 @@ describe("Simulated services page", () => {
     expect(bureau).toHaveTextContent("Thin file: 1 credit card, 7 months of history");
     expect(screen.getByTestId("service-coreCustomer")).toHaveTextContent(
       "Customer since 2020 · salary of ₱78,000 credited monthly",
+    );
+    expect(screen.getByTestId("service-coreBooking")).toHaveTextContent(
+      "Interface CoreLoanBooking",
     );
     expect(screen.getByTestId("service-kycAml")).toHaveTextContent(
       "Rosa VillanuevaIdentity verified · sanctions list hit",
@@ -59,6 +69,17 @@ describe("Simulated services page", () => {
     );
     expect(bureau.getByTestId("failure-bureau")).toHaveTextContent(m.failure.bureau);
     expect(toast.success).toHaveBeenCalledWith("Credit bureau switched to Outage.");
+  });
+
+  it("After-approval services: switching either to outage explains the retry", async () => {
+    const { user } = await setup();
+    for (const key of ["eSignature", "coreBooking"] as const) {
+      const card = within(screen.getByTestId(`service-${key}`));
+      await user.click(card.getByRole("radio", { name: m.modes.outage }));
+      await waitFor(() =>
+        expect(card.getByTestId(`failure-${key}`)).toHaveTextContent(m.failure[key]),
+      );
+    }
   });
 
   it("switches KYC and AML to timeout and back to working", async () => {

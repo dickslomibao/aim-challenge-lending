@@ -8,6 +8,8 @@ export const SIMULATED_SERVICE_KEYS = [
   "kycAml",
   "coreCustomer",
   "coreCatalogue",
+  "eSignature",
+  "coreBooking",
 ] as const;
 export type SimulatedServiceKey = (typeof SIMULATED_SERVICE_KEYS)[number];
 

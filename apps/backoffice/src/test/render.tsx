@@ -38,7 +38,27 @@ export const sessions = {
     name: "Paolo Tan",
     email: "paolo.tan@whitebank.test",
     roleKey: "loanOfficer",
-    permissions: ["application.create", "referral.review", "terms.recommend"],
+    permissions: [
+      "application.create",
+      "application.view",
+      "referral.review",
+      "terms.recommend",
+      "products.view",
+    ],
+  },
+  marco: {
+    id: "u-marco",
+    name: "Marco Bautista",
+    email: "marco.bautista@whitebank.test",
+    roleKey: "opsMaker",
+    permissions: ["application.view", "booking.create"],
+  },
+  lara: {
+    id: "u-lara",
+    name: "Lara Gomez",
+    email: "lara.gomez@whitebank.test",
+    roleKey: "opsChecker",
+    permissions: ["application.view", "booking.check"],
   },
 } satisfies Record<string, Session>;
 

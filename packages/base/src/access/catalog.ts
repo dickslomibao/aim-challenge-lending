@@ -12,6 +12,13 @@ export const PERMISSIONS = [
     description: "Start and submit loan applications.",
   },
   {
+    key: "application.view",
+    area: "applications",
+    level: "view",
+    title: "View applications",
+    description: "See loan applications, their decisions and activity history.",
+  },
+  {
     key: "referral.review",
     area: "applications",
     level: "manage",

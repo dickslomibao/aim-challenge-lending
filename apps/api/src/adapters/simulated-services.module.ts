@@ -1,18 +1,22 @@
 import { Global, Module } from '@nestjs/common';
 import {
   CORE_CUSTOMER_PROFILE,
+  CORE_LOAN_BOOKING,
   CORE_PRODUCT_CATALOG,
+  E_SIGNATURE,
   CREDIT_BUREAU,
   KYC_AML_CHECK,
   SIMULATOR_CONTROL,
 } from '@whitebank/contracts';
 
+import { SimulatedCoreBooking } from './simulated-core-booking';
 import { SimulatedCoreCatalog } from './simulated-core-catalog';
 import {
   SimulatedBureau,
   SimulatedCoreCustomer,
   SimulatedKycAml,
 } from './simulated-credit-data';
+import { SimulatedESignature } from './simulated-e-signature';
 import { SimulatorRegistry } from './simulator-registry';
 
 /**
@@ -26,11 +30,15 @@ import { SimulatorRegistry } from './simulator-registry';
     SimulatedBureau,
     SimulatedKycAml,
     SimulatedCoreCustomer,
+    SimulatedESignature,
+    SimulatedCoreBooking,
     SimulatorRegistry,
     { provide: CORE_PRODUCT_CATALOG, useExisting: SimulatedCoreCatalog },
     { provide: CREDIT_BUREAU, useExisting: SimulatedBureau },
     { provide: KYC_AML_CHECK, useExisting: SimulatedKycAml },
     { provide: CORE_CUSTOMER_PROFILE, useExisting: SimulatedCoreCustomer },
+    { provide: E_SIGNATURE, useExisting: SimulatedESignature },
+    { provide: CORE_LOAN_BOOKING, useExisting: SimulatedCoreBooking },
     { provide: SIMULATOR_CONTROL, useExisting: SimulatorRegistry },
   ],
   exports: [
@@ -38,8 +46,12 @@ import { SimulatorRegistry } from './simulator-registry';
     CREDIT_BUREAU,
     KYC_AML_CHECK,
     CORE_CUSTOMER_PROFILE,
+    E_SIGNATURE,
+    CORE_LOAN_BOOKING,
     SIMULATOR_CONTROL,
     SimulatedCoreCatalog,
+    SimulatedCoreBooking,
+    SimulatedESignature,
     SimulatorRegistry,
   ],
 })

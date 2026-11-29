@@ -16,7 +16,11 @@ describe('Products API (e2e)', () => {
   let app: INestApplication;
   let db: DataSource;
   let core: SimulatedCoreCatalog;
-  const tokens: Record<'leo' | 'paolo', string> = { leo: '', paolo: '' };
+  const tokens: Record<'leo' | 'paolo' | 'marco', string> = {
+    leo: '',
+    paolo: '',
+    marco: '',
+  };
   const http = () => request(app.getHttpServer());
   const as = (who: keyof typeof tokens) => ({
     Authorization: `Bearer ${tokens[who]}`,
@@ -57,6 +61,7 @@ describe('Products API (e2e)', () => {
     for (const [who, email] of [
       ['leo', 'leo.santiago@whitebank.test'],
       ['paolo', 'paolo.tan@whitebank.test'],
+      ['marco', 'marco.bautista@whitebank.test'],
     ] as const) {
       const res = await http()
         .post('/auth/login')
@@ -120,11 +125,21 @@ describe('Products API (e2e)', () => {
     });
   });
 
-  it('refuses a loan officer without products.view', async () => {
-    const res = await http().get('/products').set(as('paolo')).expect(403);
+  it('lets a loan officer read the product limits for an application', async () => {
+    const res = await http().get('/products/PL').set(as('paolo')).expect(200);
+    expect(res.body).toMatchObject({
+      minAmount: '20000.00',
+      maxAmount: '500000.00',
+      minTenorMonths: 6,
+      maxTenorMonths: 36,
+    });
+  });
+
+  it('refuses loan operations without products.view', async () => {
+    const res = await http().get('/products').set(as('marco')).expect(403);
     expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
     expect(res.body).toMatchObject({ code: 'forbidden', status: 403 });
-    await http().get('/products/PL').set(as('paolo')).expect(403);
+    await http().get('/products/PL').set(as('marco')).expect(403);
   });
 
   it('requires a session', async () => {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 import { readJson } from "./errors";
 import { SESSION_COOKIE } from "./identity";
@@ -21,6 +22,9 @@ export async function authHeader(): Promise<Record<string, string>> {
 
 /** Calls the API from the server as the signed-in user. Throws ApiError on failure. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Personal, uncached data: render at request time, so code after it (e.g. TanStack's
+  // Date.now() when prefetching) is never treated as prerendering (cacheComponents).
+  await connection();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     cache: "no-store",

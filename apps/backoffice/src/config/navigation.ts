@@ -14,7 +14,6 @@ import {
   InboxIcon,
   LayoutDashboardIcon,
   BriefcaseIcon,
-  FileTextIcon,
   LandmarkIcon,
   Settings2Icon,
   ShieldCheckIcon,
@@ -53,16 +52,10 @@ export const navigation: NavGroup[] = [
         key: "myWork",
         icon: BriefcaseIcon,
         items: [
+          // Applications lists every case; New application is a button on that page.
+          { key: "applications", href: "/applications" },
           { key: "workQueues", href: "/work/queues" },
           { key: "approvals", href: "/work/approvals" },
-        ],
-      },
-      {
-        key: "applications",
-        icon: FileTextIcon,
-        items: [
-          { key: "allApplications", href: "/applications" },
-          { key: "newApplication", href: "/applications/new" },
         ],
       },
       {
@@ -118,7 +111,8 @@ export const navigation: NavGroup[] = [
 export type NavShortcut = { key: NavShortcutKey; href: string; icon: LucideIcon };
 
 export const shortcuts: NavShortcut[] = [
-  { key: "newApplication", href: "/applications/new", icon: FilePlusIcon },
+  // NavShortcuts opens the shell's New application sheet in place; the href is only the fallback.
+  { key: "newApplication", href: "/applications?new=1", icon: FilePlusIcon },
   { key: "myQueue", href: "/work/queues", icon: InboxIcon },
   { key: "pendingApprovals", href: "/work/approvals", icon: CircleCheckIcon },
 ];

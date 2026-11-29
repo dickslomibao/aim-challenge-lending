@@ -50,6 +50,17 @@ describe("/api proxy", () => {
     expect(upstream).toHaveBeenNthCalledWith(2, "http://api.test/products/PL", expect.anything());
   });
 
+  it("forwards the applicants and applications areas", async () => {
+    await GET(req("GET", "applicants"), ctx("applicants"));
+    await GET(req("GET", "applications/abc"), ctx("applications", "abc"));
+    expect(upstream).toHaveBeenNthCalledWith(1, "http://api.test/applicants", expect.anything());
+    expect(upstream).toHaveBeenNthCalledWith(
+      2,
+      "http://api.test/applications/abc",
+      expect.anything(),
+    );
+  });
+
   it("forwards the decisioning and simulated-services areas", async () => {
     await GET(req("GET", "decisioning/config"), ctx("decisioning", "config"));
     await GET(req("GET", "simulated-services"), ctx("simulated-services"));

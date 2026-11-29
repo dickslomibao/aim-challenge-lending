@@ -93,7 +93,7 @@ describe("Product detail (read-only)", () => {
 
   it("shows no access without products.view", () => {
     const { fetchMock } = installFakeProductsApi();
-    renderWithProviders(<ProductDetailView code="PL" />, { session: sessions.paolo });
+    renderWithProviders(<ProductDetailView code="PL" />, { session: sessions.viewer });
     expect(screen.getByText(m.noAccess.title)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
