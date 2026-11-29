@@ -28,6 +28,15 @@ const f1f2: OriginationFunnel = {
     booked: "150000.00",
     counterOfferReduction: "80000.00",
   },
+  daily: [],
+  outages: {
+    decided: 0,
+    referred: 0,
+    declined: 0,
+    bySource: [],
+    booking: { failures: 0, cases: 0, recovered: 0 },
+    signature: { failures: 0, cases: 0, recovered: 0 },
+  },
   stalls: [
     { stage: "awaiting_review", count: 0 },
     { stage: "awaiting_approval", count: 0 },
@@ -60,6 +69,15 @@ const empty: OriginationFunnel = {
   bookedValue: "0.00",
   paths: { auto: 0, afterReview: 0, straightThroughRate: null },
   value: { requested: "0.00", approved: "0.00", booked: "0.00", counterOfferReduction: "0.00" },
+  daily: [],
+  outages: {
+    decided: 0,
+    referred: 0,
+    declined: 0,
+    bySource: [],
+    booking: { failures: 0, cases: 0, recovered: 0 },
+    signature: { failures: 0, cases: 0, recovered: 0 },
+  },
   stalls: [],
   products: [],
 };

@@ -33,6 +33,11 @@ const USERS = {
 } as const;
 type Who = keyof typeof USERS;
 const { maria, joel, rosa } = APPLICANT_SEED;
+/** The calendar day n days before a YYYY-MM-DD day. */
+const daysBefore = (day: string, n: number) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+};
 /** Applications are stamped with the real time; count on today's Manila day. */
 const today = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(
@@ -370,5 +375,57 @@ describe('Origination funnel (e2e)', () => {
     expect(res.body.errors).toEqual([
       { field: 'stage', code: 'stage_invalid' },
     ]);
+  });
+
+  it('A week with F1, F2 and Rosa today: seven days, today with 3 submitted and 1 booked', async () => {
+    await f1f2();
+    const body = (
+      await funnel({ from: daysBefore(today(), 6), to: today() }).expect(200)
+    ).body as OriginationFunnel;
+    expect(body.daily).toHaveLength(7);
+    expect(body.daily[0]).toEqual({
+      day: daysBefore(today(), 6),
+      submitted: 0,
+      booked: 0,
+    });
+    expect(body.daily[6]).toEqual({ day: today(), submitted: 3, booked: 1 });
+  });
+
+  it('Bureau outage and a booking retry: referred, not declined; the failed booking is booked on retry', async () => {
+    // Bureau down: Maria's application is referred for manual review, not declined.
+    registry.setMode('bureau', 'outage');
+    await apply(maria.id, '150000.00', 24, '78000.00');
+    registry.setMode('bureau', 'ok');
+    // Core down at release: the booking fails, then the retry books it.
+    const m = await apply(maria.id, '100000.00', 12, '78000.00');
+    await http()
+      .post(`/applications/${m.id}/booking`)
+      .set(as('marco'))
+      .send({})
+      .expect(200);
+    registry.setMode('coreBooking', 'outage');
+    await http()
+      .post(`/applications/${m.id}/booking/release`)
+      .set(as('lara'))
+      .expect(503);
+    registry.setMode('coreBooking', 'ok');
+    await http()
+      .post(`/applications/${m.id}/booking/release`)
+      .set(as('lara'))
+      .expect(200);
+
+    const body = (await funnel(day()).expect(200)).body as OriginationFunnel;
+    expect(body.outages).toEqual({
+      decided: 1,
+      referred: 1,
+      declined: 0,
+      bySource: [
+        { source: 'bureau', cases: 1 },
+        { source: 'kycAml', cases: 0 },
+        { source: 'coreCustomer', cases: 0 },
+      ],
+      booking: { failures: 1, cases: 1, recovered: 1 },
+      signature: { failures: 0, cases: 0, recovered: 0 },
+    });
   });
 });

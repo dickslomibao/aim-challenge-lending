@@ -23,6 +23,10 @@ export type OriginationFunnel = {
   paths: { auto: number; afterReview: number; straightThroughRate: number | null };
   value: { requested: string; approved: string; booked: string; counterOfferReduction: string };
   stalls: { stage: StallStage; count: number }[];
+  /** Every day of the period: submitted that day, and of those how many are booked now. */
+  daily: { day: string; submitted: number; booked: number }[];
+  /** How the period's applications fared when a service was down. */
+  outages: Outages;
   products: FunnelProductRow[];
 };
 
@@ -47,3 +51,12 @@ export type StalledCase = {
 };
 
 export type Period = { from: string; to: string };
+
+export type Outages = {
+  decided: number;
+  referred: number;
+  declined: number;
+  bySource: { source: "bureau" | "kycAml" | "coreCustomer"; cases: number }[];
+  booking: { failures: number; cases: number; recovered: number };
+  signature: { failures: number; cases: number; recovered: number };
+};

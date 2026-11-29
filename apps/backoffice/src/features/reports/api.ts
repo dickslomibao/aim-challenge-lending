@@ -17,6 +17,17 @@ export const stalledCasesPath = ({ from, to }: Period, stage: StallStage) =>
 const manilaDay = (date: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(date);
 
+/** The period of the same length just before this one (for growth comparisons). */
+export function previousPeriod({ from, to }: Period): Period {
+  const day = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const length = Math.round((day(to) - day(from)) / 86_400_000) + 1;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return { from: iso(day(from) - length * 86_400_000), to: iso(day(from) - 86_400_000) };
+}
+
 /** The default period: the last 30 days ending today in the bank's time zone. */
 export function defaultPeriod(now: Date = new Date()): Period {
   const to = manilaDay(now);

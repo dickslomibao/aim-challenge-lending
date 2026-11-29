@@ -21,6 +21,7 @@
     "db:migrate": "typeorm-ts-node-commonjs migration:run -d src/data-source.ts",
     "db:revert": "typeorm-ts-node-commonjs migration:revert -d src/data-source.ts",
     "db:seed": "ts-node src/seed.ts",
+    "db:demo-history": "ts-node src/demo-history.ts",
     "db:setup": "pnpm db:migrate && pnpm db:seed"
   },
   "dependencies": {

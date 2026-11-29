@@ -70,6 +70,7 @@
     --wb-slate-200: #dedee8;
     --wb-slate-100: #ececf2;
     --wb-slate-050: #f5f5f9;
+    --wb-slate-025: #fafafc;
     --wb-gold-700: #a5631a;
     --wb-gold-600: #be7320;
     --wb-gold-500: #d88728;
@@ -90,7 +91,9 @@
 
     --background: var(--wb-slate-050);
     --foreground: var(--wb-ink-800);
-    --card: #ffffff;
+    /* Cards, tables and widgets: a soft slate on the white page and sidebar (as dark mode puts
+       ink-800 cards on the ink-900 page). Popovers stay white so they lift off cards. */
+    --card: var(--wb-slate-025);
     --card-foreground: var(--wb-ink-800);
     --popover: #ffffff;
     --popover-foreground: var(--wb-ink-800);

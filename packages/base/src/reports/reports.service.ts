@@ -63,7 +63,28 @@ export type OriginationFunnel = {
   /** Decimal strings: requested by all submitted, approved terms, lent, and counter-offer cuts. */
   value: { requested: string; approved: string; booked: string; counterOfferReduction: string };
   stalls: { stage: StallStage; count: number }[];
+  /**
+   * Every day of the period (bank's calendar): applications submitted that day, and of those how
+   * many are booked now.
+   */
+  daily: { day: string; submitted: number; booked: number }[];
+  /** How the period's applications fared when a service was down (spec "Outage resilience"). */
+  outages: Outages;
   products: FunnelProductRow[];
+};
+
+/** Decision sources that can be unavailable (the decision refers instead of declining). */
+const SOURCES = ["bureau", "kycAml", "coreCustomer"] as const;
+
+export type Outages = {
+  /** Decided while at least one source was unavailable; referred to a person; declined anyway. */
+  decided: number;
+  referred: number;
+  declined: number;
+  bySource: { source: (typeof SOURCES)[number]; cases: number }[];
+  /** Failed attempts, the cases they hit, and how many of those cases went through on retry. */
+  booking: { failures: number; cases: number; recovered: number };
+  signature: { failures: number; cases: number; recovered: number };
 };
 
 type Row = {
@@ -134,6 +155,72 @@ export class ReportsService {
       [me.tenantId, from, to, APPROVED, IN_REVIEW, ...Object.values(STALL_STAGES)],
     );
 
+    const daily = await this.db.query<{ day: string; submitted: number; booked: number }[]>(
+      `SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+              count(a.id)::int AS submitted,
+              count(a.id) FILTER (WHERE a.status = 'booked')::int AS booked
+         FROM generate_series($2::date, $3::date, interval '1 day') AS d(day)
+         LEFT JOIN applications a
+           ON a.tenant_id = $1 AND (a.created_at AT TIME ZONE 'Asia/Manila')::date = d.day::date
+        GROUP BY d.day
+        ORDER BY d.day`,
+      [me.tenantId, from, to],
+    );
+
+    const [o] = await this.db.query<Record<string, number>[]>(
+      `SELECT count(*) FILTER (WHERE cardinality(d.unavailable) > 0)::int AS decided,
+              count(*) FILTER (WHERE cardinality(d.unavailable) > 0 AND d.outcome = 'referred')::int
+                AS referred,
+              count(*) FILTER (WHERE cardinality(d.unavailable) > 0 AND d.outcome = 'declined')::int
+                AS declined,
+              ${SOURCES.map(
+                (s, i) => `count(*) FILTER (WHERE $${4 + i} = ANY(d.unavailable))::int AS "${s}"`,
+              ).join(",\n              ")},
+              (SELECT count(*) FROM application_events e WHERE e.application_id = ANY(array_agg(a.id))
+                  AND e.action = 'booking_failed')::int AS booking_failures,
+              (SELECT count(DISTINCT e.application_id) FROM application_events e
+                WHERE e.application_id = ANY(array_agg(a.id)) AND e.action = 'booking_failed')::int
+                AS booking_cases,
+              count(*) FILTER (WHERE a.status = 'booked' AND EXISTS (
+                SELECT 1 FROM application_events e WHERE e.application_id = a.id
+                   AND e.action = 'booking_failed'))::int AS booking_recovered,
+              (SELECT count(*) FROM application_events e WHERE e.application_id = ANY(array_agg(a.id))
+                  AND e.action = 'signature_failed')::int AS signature_failures,
+              (SELECT count(DISTINCT e.application_id) FROM application_events e
+                WHERE e.application_id = ANY(array_agg(a.id)) AND e.action = 'signature_failed')::int
+                AS signature_cases,
+              count(*) FILTER (WHERE a.status = ANY($7) AND EXISTS (
+                SELECT 1 FROM application_events e WHERE e.application_id = a.id
+                   AND e.action = 'signature_failed'))::int AS signature_recovered
+         FROM applications a
+         LEFT JOIN decisions d ON d.application_id = a.id
+        WHERE a.tenant_id = $1
+          AND (a.created_at AT TIME ZONE 'Asia/Manila')::date BETWEEN $2::date AND $3::date`,
+      [
+        me.tenantId,
+        from,
+        to,
+        ...SOURCES,
+        ["signed", "booking_requested", "booking_failed", "booked"],
+      ],
+    );
+    const outages: Outages = {
+      decided: o.decided,
+      referred: o.referred,
+      declined: o.declined,
+      bySource: SOURCES.map((source) => ({ source, cases: o[source] })),
+      booking: {
+        failures: o.booking_failures,
+        cases: o.booking_cases,
+        recovered: o.booking_recovered,
+      },
+      signature: {
+        failures: o.signature_failures,
+        cases: o.signature_cases,
+        recovered: o.signature_recovered,
+      },
+    };
+
     const sum = (
       k: "submitted" | "approved" | "booked" | "declined" | "in_review" | "auto" | "after_review",
     ) => rows.reduce((t, r) => t + r[k], 0);
@@ -165,6 +252,8 @@ export class ReportsService {
         booked: money("booked_value").toFixed(2),
         counterOfferReduction: money("approved_requested").minus(approvedValue).toFixed(2),
       },
+      daily,
+      outages,
       stalls: (Object.keys(STALL_STAGES) as StallStage[]).map((stage) => ({
         stage,
         count: rows.reduce((t, r) => t + r[stage], 0),

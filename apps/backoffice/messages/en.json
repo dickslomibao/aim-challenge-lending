@@ -1210,5 +1210,143 @@
     "light": "Light",
     "dark": "Dark",
     "system": "System"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "description": "Your work and numbers at a glance.",
+    "work": {
+      "title": "Work waiting",
+      "nothing": "Nothing waiting",
+      "steps": {
+        "offers": {
+          "label": "Offers to resend",
+          "hint": "Approved offers whose automatic e-signature send failed"
+        },
+        "referrals": {
+          "label": "Referrals to review",
+          "hint": "Referred cases waiting for your recommendation"
+        },
+        "withApprover": {
+          "label": "With an approver",
+          "hint": "Your recommendations waiting for a decision"
+        },
+        "approvals": {
+          "label": "Approvals within your limit",
+          "hint": "Recommendations you can decide"
+        },
+        "aboveLimit": {
+          "label": "Above your limit",
+          "hint": "Awaiting approval by an approver with a higher limit"
+        },
+        "comingUp": {
+          "label": "Coming up",
+          "hint": "Referred cases still waiting for a recommendation"
+        },
+        "bookings": {
+          "label": "Bookings to request or check",
+          "hint": "Signed loans and booking requests"
+        },
+        "withChecker": {
+          "label": "With the checker",
+          "hint": "Bookings you requested, waiting to be released"
+        },
+        "failed": {
+          "label": "Failed bookings",
+          "hint": "Bookings to retry"
+        }
+      }
+    },
+    "origination": {
+      "title": "Origination, last 30 days",
+      "submitted": "Submitted",
+      "approvalRate": "Approved",
+      "straightThrough": "Straight through",
+      "booked": "Booked",
+      "open": "Open report",
+      "none": "—",
+      "inReview": "Still in review",
+      "declined": "Declined",
+      "chartTitle": "By submission day",
+      "seriesSubmitted": "Submitted",
+      "seriesBooked": "Booked",
+      "vsPrevious": "vs previous 30 days",
+      "growth": {
+        "up": "+{value}%",
+        "down": "−{value}%",
+        "flat": "0%",
+        "new": "New",
+        "pointsUp": "+{value} pts",
+        "pointsDown": "−{value} pts"
+      },
+      "dailyTitle": "Applications per day",
+      "month": "Month"
+    },
+    "audit": {
+      "title": "Audit trail",
+      "intact": "Chain intact",
+      "broken": "Chain broken at event {seq}",
+      "events": "{count, plural, one {# event recorded} other {# events recorded}}",
+      "open": "Open audit log",
+      "lastEvent": "last {when}",
+      "latest": "Latest activity",
+      "system": "System",
+      "noEvents": "No events yet."
+    },
+    "recent": {
+      "title": "Recent applications",
+      "empty": "No applications yet.",
+      "viewAll": "View all"
+    },
+    "nothing": {
+      "title": "Nothing here for you yet",
+      "description": "Your role has no work queues or reports to show on the Dashboard."
+    },
+    "loadError": {
+      "title": "This could not be loaded.",
+      "retry": "Try again"
+    },
+    "people": {
+      "title": "Users and roles",
+      "active": "{count, plural, one {# active user} other {# active users}}",
+      "inactive": "{count, plural, =0 {none inactive} one {# inactive} other {# inactive}}",
+      "open": "Manage"
+    },
+    "services": {
+      "title": "Simulated services",
+      "allWorking": "All services working",
+      "failing": "{count, plural, one {# service simulating a failure} other {# services simulating a failure}}",
+      "open": "Switch"
+    },
+    "greeting": {
+      "morning": "Good morning, {name}",
+      "afternoon": "Good afternoon, {name}",
+      "evening": "Good evening, {name}"
+    },
+    "pipeline": {
+      "title": "Pipeline",
+      "month": "{count, plural, =0 {Nothing submitted in {month}} one {# submitted in {month}} other {# submitted in {month}}}",
+      "requested": "{amount} requested",
+      "open": "View all",
+      "stages": {
+        "inReview": "In review",
+        "approved": "Approved, to sign",
+        "signed": "Signed",
+        "booking": "In booking",
+        "disbursed": "Disbursed",
+        "declined": "Declined"
+      },
+      "failed": "{count} failed"
+    },
+    "outages": {
+      "title": "Outage resilience",
+      "decided": "{count, plural, =0 {No decision was made while a service was down} one {# decision made while a service was down} other {# decisions made while a service was down}}",
+      "referred": "{count} sent to a person",
+      "declined": "{count} declined",
+      "booking": "Core booking",
+      "signature": "E-signature",
+      "failures": "{failures, plural, =0 {No failures} one {# failure} other {# failures}}",
+      "recovered": "{recovered} of {cases} {cases, plural, one {case} other {cases}} went through on retry",
+      "open": "Open audit log"
+    }
   }
 }

@@ -53,6 +53,7 @@ docs/
 | Configuration page (e.g. users and roles, products) | `apps/backoffice/src/app/(shell)/configuration/<screen>/` |
 | Page outside the shell (e.g. login) | `apps/backoffice/src/app/<route>/` |
 | Shell layout (sidebar + top bar) | `apps/backoffice/src/app/(shell)/layout.tsx`, `src/components/app-sidebar.tsx`, `src/components/app-top-bar.tsx` (breadcrumb from `breadcrumbFor` in `src/config/navigation.ts`, theme switch) |
+| Dashboard widgets (the home page `/`) | `apps/backoffice/src/features/dashboard/` (view, `steps.ts` step-to-permission map, `data.ts` per-permission prefetch), `src/app/(shell)/page.tsx`; widgets reuse the features' queries and keys |
 | Sidebar sections and items | `apps/backoffice/src/config/navigation.ts` + labels in `messages/*.json`; each item names the permission its page checks and is shown only to holders (list only built screens) |
 | Brand mark (logo) | `apps/backoffice/src/components/brand/whitebank-mark.tsx` |
 | UI text (any language) | `apps/backoffice/messages/<locale>.json` |
@@ -159,6 +160,8 @@ docs/
   Use semantic classes (`bg-primary`, `text-muted-foreground`, `bg-success-soft text-success`,
   `warning`, `info`, `destructive`, `brand-accent`); never raw hex in components.
 - Do not hand-write a component shadcn already provides. Do not add another UI library.
+- Charts: the shadcn `chart` (`@whitebank/ui/components/chart`), with the Recharts parts from
+  `@whitebank/ui/components/chart-primitives`; apps do not depend on `recharts` directly.
 
 ## Commands
 | Task | Command |
@@ -167,6 +170,7 @@ docs/
 | First run | `cp apps/api/.env.example apps/api/.env` and set `AUTH_SECRET` (`openssl rand -hex 32`), `cp apps/backoffice/.env.example apps/backoffice/.env.local`, create DBs `whitebank_lending` and `whitebank_lending_test`, then `pnpm db:setup` |
 | Dev (all) | `pnpm dev` (api :3000, Swagger at `/docs` when `SWAGGER_ENABLED=true`, never in production; backoffice :3001) |
 | Database | `pnpm --filter @whitebank/api db:migrate` / `db:revert` / `db:seed` (seed is idempotent) |
+| Demo history | `pnpm --filter @whitebank/api db:demo-history`: ~40 synthetic applications over the last 60 days via the real API (uses the running API, or starts one in-process; simulators must be Working; runs once) |
 | API e2e tests | `pnpm test:e2e` (uses `TEST_DATABASE_URL`; wipes that DB each run) |
 | One app | `pnpm --filter @whitebank/api dev` |
 | Build / test / lint / types | `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck` |
