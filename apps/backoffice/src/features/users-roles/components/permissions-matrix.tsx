@@ -23,7 +23,7 @@ export function PermissionsMatrix({ permissions }: { permissions: Permission[] }
     <div className="space-y-4">
       <p className="max-w-prose text-sm text-muted-foreground">{t("permissionsTab.intro")}</p>
 
-      <div className="overflow-x-auto rounded-xl border bg-card">
+      <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>

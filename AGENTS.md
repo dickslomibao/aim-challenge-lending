@@ -52,7 +52,7 @@ docs/
 | Staff page (work queues, applications, approvals, ops) | `apps/backoffice/src/app/(shell)/<route>/` |
 | Configuration page (e.g. users and roles, products) | `apps/backoffice/src/app/(shell)/configuration/<screen>/` |
 | Page outside the shell (e.g. login) | `apps/backoffice/src/app/<route>/` |
-| Shell layout (sidebar + top bar) | `apps/backoffice/src/app/(shell)/layout.tsx`, `src/components/app-sidebar.tsx` |
+| Shell layout (sidebar + top bar) | `apps/backoffice/src/app/(shell)/layout.tsx`, `src/components/app-sidebar.tsx`, `src/components/app-top-bar.tsx` (breadcrumb from `breadcrumbFor` in `src/config/navigation.ts`, theme switch) |
 | Sidebar sections and items | `apps/backoffice/src/config/navigation.ts` + labels in `messages/*.json`; each item names the permission its page checks and is shown only to holders (list only built screens) |
 | Brand mark (logo) | `apps/backoffice/src/components/brand/whitebank-mark.tsx` |
 | UI text (any language) | `apps/backoffice/messages/<locale>.json` |
@@ -151,8 +151,11 @@ docs/
   The CLI writes it to `packages/ui/src/components/`.
 - Import as `@whitebank/ui/components/<name>`, `@whitebank/ui/lib/utils` for `cn`.
 - Theme = WhiteBank Lending palette from the prototype (`--wb-*` in `packages/ui/src/styles/globals.css`),
-  mapped to shadcn tokens: ink primary, slate surfaces, gold focus/accent. Sidebar is light by
-  default; add `sidebar-ink` to `<html>` for the dark ink sidebar.
+  mapped to shadcn tokens: ink primary, slate surfaces, gold focus/accent. The sidebar follows the theme: light in light
+  mode, dark ink in dark mode, with a faint gold glow and mark behind the menu (`brand-backdrop.tsx`).
+  Light, dark or system theme: `next-themes` (`src/lib/theme/provider.tsx`) sets `.dark` on `<html>`;
+  the switch (`components/theme-toggle.tsx`) is in the top bar and on `/login`. Use semantic tokens so
+  both themes work.
   Use semantic classes (`bg-primary`, `text-muted-foreground`, `bg-success-soft text-success`,
   `warning`, `info`, `destructive`, `brand-accent`); never raw hex in components.
 - Do not hand-write a component shadcn already provides. Do not add another UI library.

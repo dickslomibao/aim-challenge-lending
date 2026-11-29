@@ -48,7 +48,7 @@ function ProductContent({ code }: { code: string }) {
       return (
         <div
           role="status"
-          className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+          className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
         >
           <p className="font-medium">{t("detail.notFound.title")}</p>
           <p className="text-sm text-muted-foreground">
@@ -93,7 +93,10 @@ function ProductDetail({ product: p }: { product: LoanProduct }) {
         </div>
       ) : null}
 
-      <section aria-labelledby="terms-title" className="space-y-4 rounded-xl border bg-card p-5">
+      <section
+        aria-labelledby="terms-title"
+        className="space-y-4 rounded-xl border bg-card shadow-xs p-5"
+      >
         <h2 id="terms-title" className="font-semibold">
           {t("detail.terms")}
         </h2>

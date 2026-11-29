@@ -86,7 +86,7 @@ function NoReportsAccess() {
   return (
     <div
       role="status"
-      className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+      className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
     >
       <LockIcon className="size-8 text-muted-foreground" aria-hidden />
       <p className="font-medium">{t("title")}</p>
@@ -103,7 +103,7 @@ function FunnelContent({ period }: { period: Period }) {
     return (
       <div
         role="alert"
-        className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+        className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
       >
         <p className="font-medium">{t("loadError.title")}</p>
         <Button variant="outline" size="sm" onClick={() => funnel.refetch()}>
@@ -123,7 +123,7 @@ function FunnelContent({ period }: { period: Period }) {
       </div>
       {funnel.data.submitted === 0 ? (
         <p
-          className="rounded-xl border bg-card px-6 py-14 text-center text-sm text-muted-foreground"
+          className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground"
           data-testid="funnel-empty"
         >
           {t("empty")}
@@ -179,7 +179,7 @@ function Funnel({ data: f, period }: { data: OriginationFunnel; period: Period }
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section
-          className="flex flex-col gap-4 rounded-xl border bg-card p-5"
+          className="flex flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
           aria-label={t("funnelTitle")}
           data-testid="funnel-bars"
         >
@@ -204,7 +204,7 @@ function Funnel({ data: f, period }: { data: OriginationFunnel; period: Period }
         </section>
 
         <section
-          className="flex flex-col gap-4 rounded-xl border bg-card p-5"
+          className="flex flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
           aria-label={t("outcomesTitle")}
           data-testid="funnel-outcomes"
         >
@@ -245,7 +245,7 @@ function Funnel({ data: f, period }: { data: OriginationFunnel; period: Period }
       <Stalls data={f} period={period} />
 
       <section
-        className="overflow-hidden rounded-xl border bg-card"
+        className="overflow-hidden rounded-xl border bg-card shadow-xs"
         aria-label={t("byProduct")}
         data-testid="funnel-products"
       >
@@ -317,7 +317,7 @@ function Card({
 }) {
   return (
     <section
-      className="flex flex-col gap-4 rounded-xl border bg-card p-5"
+      className="flex flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
       aria-label={title}
       data-testid={testId}
     >

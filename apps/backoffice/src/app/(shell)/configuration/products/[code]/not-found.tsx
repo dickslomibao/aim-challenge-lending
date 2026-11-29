@@ -18,7 +18,7 @@ export default function ProductNotFound() {
       </Link>
       <div
         role="status"
-        className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+        className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
       >
         <p className="font-medium">{t("notFound.title")}</p>
         <p className="text-sm text-muted-foreground">{t("notFound.generic")}</p>

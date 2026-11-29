@@ -42,7 +42,7 @@ export function RepaymentScheduleTab({ applicationId }: { applicationId: string 
 
   const panel = (body: ReactNode, source?: string) => (
     <section
-      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
       aria-label={t("title")}
       data-testid="schedule"
     >

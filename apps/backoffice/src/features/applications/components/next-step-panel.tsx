@@ -69,7 +69,7 @@ export function NextStepPanel({ application: a }: { application: ApplicationDeta
   const title = a.status === "booked" ? t("doneTitle") : t("title");
   return (
     <section
-      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
       aria-label={title}
       data-testid="next-step"
     >

@@ -135,14 +135,6 @@
     --sidebar-ring: var(--wb-gold-500);
 }
 
-/* Dark ink sidebar, as in the prototype. Enable with <html class="sidebar-ink">. */
-.sidebar-ink {
-    --sidebar: var(--wb-ink-800);
-    --sidebar-foreground: rgb(255 255 255 / 88%);
-    --sidebar-accent: rgb(255 255 255 / 10%);
-    --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: rgb(255 255 255 / 10%);
-}
 
 /* The prototype is light-only; this dark theme is derived from the same palette. */
 .dark {

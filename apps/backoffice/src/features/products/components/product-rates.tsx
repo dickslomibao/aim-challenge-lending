@@ -12,7 +12,7 @@ export function ProductRates({ product }: { product: LoanProduct }) {
     <section
       aria-labelledby={`rates-${product.code}`}
       data-testid={`rates-${product.code}`}
-      className="space-y-4 rounded-xl border bg-card p-5"
+      className="space-y-4 rounded-xl border bg-card shadow-xs p-5"
     >
       <div className="space-y-1">
         <h2 id={`rates-${product.code}`} className="font-semibold">

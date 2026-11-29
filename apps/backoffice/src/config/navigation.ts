@@ -171,3 +171,26 @@ export function visibleNavigation(permissions: readonly string[]): NavGroup[] {
 export function visibleShortcuts(permissions: readonly string[]): NavShortcut[] {
   return shortcuts.filter((s) => permissions.includes(s.permission));
 }
+
+/** Where a page sits in the navigation, for the top bar's breadcrumb. */
+export type Breadcrumb =
+  { kind: "dashboard" } | { kind: "page"; section: NavSectionKey; item: NavItem; detail: boolean };
+
+/**
+ * The breadcrumb for a path (spec "Breadcrumbs"): Dashboard for `/`; otherwise the section and
+ * the menu item whose page holds the path (the longest matching href), plus "Details" for a page
+ * under it (a case, a product). Null for paths outside the menu.
+ */
+export function breadcrumbFor(pathname: string): Breadcrumb | null {
+  if (pathname === "/") return { kind: "dashboard" };
+  let best: { section: NavSectionKey; item: NavItem } | null = null;
+  for (const group of navigation)
+    for (const section of group.sections)
+      for (const item of section.items)
+        if (
+          (pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
+          item.href.length > (best?.item.href.length ?? 0)
+        )
+          best = { section: section.key, item };
+  return best ? { kind: "page", ...best, detail: pathname !== best.item.href } : null;
+}

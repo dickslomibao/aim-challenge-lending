@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import messages from "../../messages/en.json";
 import { sessions } from "../test/render";
 import {
+  breadcrumbFor,
   dashboard,
   navigation,
   shortcuts,
@@ -145,5 +146,36 @@ describe("navigation by permission (spec backoffice-navigation)", () => {
 
   it("No shortcuts: Leo holds none of their permissions", () => {
     expect(visibleShortcuts(sessions.leo.permissions)).toEqual([]);
+  });
+});
+
+describe("breadcrumbFor (spec Breadcrumbs)", () => {
+  it("Dashboard for the home page", () => {
+    expect(breadcrumbFor("/")).toEqual({ kind: "dashboard" });
+  });
+
+  it("section and page for a menu page", () => {
+    expect(breadcrumbFor("/configuration/users-roles")).toMatchObject({
+      kind: "page",
+      section: "configuration",
+      item: { key: "usersRoles" },
+      detail: false,
+    });
+  });
+
+  it("adds Details for a page under a menu page (a case, a product)", () => {
+    expect(breadcrumbFor("/applications/3e5c8527")).toMatchObject({
+      section: "myWork",
+      item: { key: "applications" },
+      detail: true,
+    });
+    expect(breadcrumbFor("/configuration/products/PL")).toMatchObject({
+      item: { key: "products" },
+      detail: true,
+    });
+  });
+
+  it("nothing for a path outside the menu", () => {
+    expect(breadcrumbFor("/somewhere-else")).toBeNull();
   });
 });

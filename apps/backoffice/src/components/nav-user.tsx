@@ -37,7 +37,7 @@ function UserSummary({ name, subtitle }: { name: string; subtitle: string }) {
   return (
     <>
       <Avatar className="size-8 rounded-full border border-sidebar-border">
-        <AvatarFallback className="rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+        <AvatarFallback className="rounded-full bg-sidebar-primary text-[11px] font-bold text-sidebar-primary-foreground">
           {initials(name)}
         </AvatarFallback>
       </Avatar>

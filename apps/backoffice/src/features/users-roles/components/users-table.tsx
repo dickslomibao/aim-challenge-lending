@@ -96,7 +96,7 @@ export function UsersTable({
       </div>
 
       {/* List */}
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
         {loading && users.length === 0 ? (
           <div className="space-y-3 p-4" aria-busy="true">
             {[0, 1, 2, 3].map((i) => (

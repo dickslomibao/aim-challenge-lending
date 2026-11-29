@@ -4,6 +4,7 @@ import * as React from "react";
 import { useTranslations } from "next-intl";
 
 import { AppBrand } from "@/components/app-brand";
+import { BrandBackdrop } from "@/components/brand-backdrop";
 import { NavMain } from "@/components/nav-main";
 import { NavShortcuts } from "@/components/nav-shortcuts";
 import { NavUser } from "@/components/nav-user";
@@ -25,14 +26,17 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       mobileDescription={t("sidebarDescription")}
       {...props}
     >
-      <SidebarHeader className="border-b border-sidebar-border">
+      {/* Brand backdrop (glow and faint mark); its page half continues it past the edge. The
+          positioned (relative) parts below paint on top of it. */}
+      <BrandBackdrop part="sidebar" />
+      <SidebarHeader className="relative border-b border-sidebar-border/60">
         <AppBrand />
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="relative">
         <NavMain />
         <NavShortcuts />
       </SidebarContent>
-      <SidebarFooter className="border-t border-sidebar-border">
+      <SidebarFooter className="relative border-t border-sidebar-border">
         <NavUser />
       </SidebarFooter>
       <SidebarRail aria-label={t("toggleSidebar")} title={t("toggleSidebar")} />

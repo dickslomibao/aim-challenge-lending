@@ -79,7 +79,7 @@ function NoAuditAccess() {
   return (
     <div
       role="status"
-      className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+      className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
     >
       <LockIcon className="size-8 text-muted-foreground" aria-hidden />
       <p className="font-medium">{t("title")}</p>
@@ -182,7 +182,7 @@ function AuditContent() {
       {log.isError ? (
         <div
           role="alert"
-          className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+          className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
         >
           <p className="font-medium">{t("loadError.title")}</p>
           <Button variant="outline" size="sm" onClick={() => log.refetch()}>
@@ -192,11 +192,11 @@ function AuditContent() {
       ) : !log.data ? (
         <Skeleton className="h-64 w-full" aria-busy />
       ) : events.length === 0 ? (
-        <p className="rounded-xl border bg-card px-6 py-14 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground">
           {t("empty")}
         </p>
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
           <Table data-testid="audit-table">
             <TableHeader>
               <TableRow>

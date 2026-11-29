@@ -8,7 +8,11 @@
     "toggleSidebar": "Toggle sidebar",
     "sidebar": "Navigation",
     "sidebarDescription": "Main navigation for WhiteBank Lending.",
-    "loading": "Loading the page"
+    "loading": "Loading the page",
+    "breadcrumb": {
+      "label": "Breadcrumb",
+      "details": "Details"
+    }
   },
   "nav": {
     "groups": {
@@ -1200,5 +1204,11 @@
         "loadError": "The list could not be loaded."
       }
     }
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
   }
 }

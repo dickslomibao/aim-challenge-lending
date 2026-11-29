@@ -75,7 +75,7 @@ function StateCard({
   return (
     <div
       role={role}
-      className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+      className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
     >
       <p className="font-medium">{title}</p>
       {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
@@ -113,7 +113,7 @@ function ServiceCard({ service }: { service: SimulatedService }) {
     <section
       aria-labelledby={`service-${service.key}`}
       data-testid={`service-${service.key}`}
-      className="flex flex-col gap-4 rounded-xl border bg-card p-5"
+      className="flex flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">

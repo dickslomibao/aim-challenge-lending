@@ -62,7 +62,7 @@ function DetailContent({ id }: { id: string }) {
       return (
         <div
           role="status"
-          className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+          className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
         >
           <p className="font-medium">{t("notFound.title")}</p>
           <p className="text-sm text-muted-foreground">{t("notFound.description")}</p>
@@ -201,7 +201,7 @@ function Panel({
 }) {
   return (
     <section
-      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
       data-testid={testId}
       aria-label={title}
     >

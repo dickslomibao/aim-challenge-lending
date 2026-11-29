@@ -72,7 +72,7 @@ function ApplicationsContent() {
   if (!applications.data) return <Skeleton className="h-64 w-full" aria-busy />;
   if (!applications.data.length)
     return (
-      <p className="rounded-xl border bg-card px-6 py-14 text-center text-sm text-muted-foreground">
+      <p className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground">
         {t("empty")}
       </p>
     );
@@ -86,7 +86,7 @@ function ApplicationsTable({ applications }: { applications: ApplicationSummary[
   const router = useRouter();
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
       <Table>
         <TableHeader>
           <TableRow>

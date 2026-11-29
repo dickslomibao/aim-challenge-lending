@@ -29,7 +29,7 @@ export function RolesList({
             key={role.key}
             aria-labelledby={`role-${role.key}`}
             data-testid={`role-card-${role.key}`}
-            className="flex flex-col gap-4 rounded-xl border bg-card p-5"
+            className="flex flex-col gap-4 rounded-xl border bg-card shadow-xs p-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">

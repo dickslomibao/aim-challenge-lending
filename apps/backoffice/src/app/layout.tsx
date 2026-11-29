@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { QueryProvider } from "@/lib/query/provider";
+import { ThemeProvider } from "@/lib/theme/provider";
 import { Toaster } from "@whitebank/ui/components/sonner";
 import { TooltipProvider } from "@whitebank/ui/components/tooltip";
 import { cn } from "@whitebank/ui/lib/utils";
@@ -27,15 +28,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang={locale}
+      // next-themes sets the theme class on <html> before React hydrates.
+      suppressHydrationWarning
       className={cn("h-full antialiased font-sans", inter.variable, geistMono.variable)}
     >
       <body className="min-h-full">
-        <NextIntlClientProvider>
-          <QueryProvider>
-            <TooltipProvider>{children}</TooltipProvider>
-          </QueryProvider>
-          <Toaster position="top-center" />
-        </NextIntlClientProvider>
+        <ThemeProvider>
+          <NextIntlClientProvider>
+            <QueryProvider>
+              <TooltipProvider>{children}</TooltipProvider>
+            </QueryProvider>
+            <Toaster position="top-center" />
+          </NextIntlClientProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

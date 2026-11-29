@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { ThemeToggle } from "@/components/theme-toggle";
+import { LoginBackdrop } from "@/components/brand-backdrop";
 import { WhiteBankMark } from "@/components/brand/whitebank-mark";
 import { SignInForm } from "@/features/auth/sign-in-form";
 import { isDemoLoginEnabled } from "@/lib/session/actions";
@@ -13,8 +15,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Sign-in page, outside the staff shell: a brand panel (mark and name on ink) beside the form.
- * The panel shows on desktop only; phones and tablets get the form centered on its own. Signed-in users go to the dashboard.
+ * Sign-in page, outside the staff shell. The page is the brand surface and follows the theme;
+ * desktop shows the mark and name on the left and the form floating on the right in its own card,
+ * phones and tablets the mark and name above the card. Signed-in users go to the dashboard.
  */
 export default async function LoginPage() {
   if (await getSession()) redirect("/");
@@ -25,50 +28,57 @@ export default async function LoginPage() {
   const demoPassword = process.env.DEMO_LOGIN_PASSWORD || "12345678";
 
   return (
-    <main className="flex min-h-svh flex-col bg-background lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      {/* Brand panel: desktop only, visual only (mark and name). */}
+    // The whole page is the brand surface and follows the theme: pale slate in the light theme,
+    // ink in the dark. Desktop: brand panel on the left, the form floating on the right in its own
+    // card, the backdrop across both. Phones and tablets: the brand header above the form.
+    <main className="relative isolate flex min-h-svh flex-col justify-center gap-6 bg-muted py-12 lg:grid lg:gap-0 lg:py-0 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] dark:bg-background">
+      {/* Brand panel: desktop only: mark and name. */}
       <section
         aria-label={ta("product")}
-        className="relative isolate hidden items-center justify-center overflow-hidden bg-primary px-10 py-12 text-primary-foreground lg:flex"
+        className="relative hidden items-center justify-center px-10 py-12 lg:flex"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-40 -right-32 -z-10 size-[28rem] rounded-full bg-brand-accent/25 blur-3xl"
-        />
-        <WhiteBankMark
-          aria-hidden
-          className="pointer-events-none absolute -right-24 -bottom-24 -z-10 h-auto w-[36rem] max-w-none text-primary-foreground/[0.035]"
-        />
-        <div className="flex flex-col items-center gap-5 text-center">
-          <WhiteBankMark className="h-auto w-24 text-primary-foreground" />
+        <div className="relative z-10 flex flex-col items-center gap-5 text-center">
+          <WhiteBankMark className="h-auto w-24 text-foreground" />
           <div className="leading-tight">
             <p className="text-3xl font-extrabold tracking-tight">{ta("name")}</p>
-            <p className="mt-1 text-sm text-primary-foreground/60">{ta("product")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{ta("product")}</p>
           </div>
         </div>
       </section>
 
-      {/* Form */}
-      <section className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-sm space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500">
-          {/* Phones and tablets: logo and product name (the brand panel is desktop only). */}
-          <div className="flex flex-col items-center gap-3 text-center lg:hidden">
-            <WhiteBankMark className="h-auto w-12 text-foreground" />
-            <div className="leading-tight">
-              <p className="text-base font-extrabold tracking-tight">{ta("name")}</p>
-              <p className="text-xs text-muted-foreground">{ta("product")}</p>
-            </div>
-          </div>
+      {/* Phones and tablets: the brand header, with a soft glow, above the form card; the two are
+          centred on the screen together. */}
+      <div
+        data-testid="brand-header"
+        className="relative flex flex-col items-center gap-3 px-6 text-center lg:hidden"
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-28 left-1/2 size-72 -translate-x-1/2 rounded-full bg-brand-accent/15 blur-3xl"
+        />
+        <WhiteBankMark className="relative h-auto w-12 text-foreground" />
+        <div className="relative leading-tight">
+          <p className="text-base font-extrabold tracking-tight">{ta("name")}</p>
+          <p className="text-xs text-muted-foreground">{ta("product")}</p>
+        </div>
+      </div>
 
+      <LoginBackdrop />
+
+      {/* Theme switch at the top right of the page. */}
+      <ThemeToggle className="absolute top-4 right-4 z-20" />
+
+      {/* Form: a compact card floating on the brand surface (rounded, raised), just the size of its
+          content, inset from the screen edges on phones too. */}
+      <section className="relative z-10 flex justify-center px-5 sm:px-8 lg:flex-1 lg:items-center lg:py-10">
+        <div className="relative w-full max-w-sm space-y-6 rounded-3xl bg-card px-6 pt-8 pb-6 shadow-xl ring-1 ring-border sm:px-8 lg:max-w-[26rem] lg:px-10 lg:pt-12 lg:pb-8 lg:shadow-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500">
           <div className="space-y-1.5 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
             <p className="text-sm text-muted-foreground">
               {t(demo ? "description" : "descriptionEmail")}
             </p>
           </div>
-          <div className="rounded-2xl border bg-card p-6 shadow-sm">
-            <SignInForm mode={demo ? "demo" : "email"} />
-          </div>
+          <SignInForm mode={demo ? "demo" : "email"} />
           {demo ? (
             <p className="text-center text-xs text-muted-foreground">
               {t("demo.note", { password: demoPassword })}

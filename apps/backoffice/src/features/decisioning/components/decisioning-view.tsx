@@ -98,7 +98,7 @@ function StateCard({
   return (
     <div
       role={role}
-      className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+      className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
     >
       <p className="font-medium">{title}</p>
       {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
@@ -122,7 +122,7 @@ function Section({
     <section
       aria-labelledby={id}
       data-testid={id}
-      className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
+      className="min-w-0 space-y-4 rounded-xl border bg-card shadow-xs p-5"
     >
       <div className="space-y-1">
         <h2 id={id} className="font-semibold">

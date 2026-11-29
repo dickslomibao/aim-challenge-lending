@@ -191,7 +191,7 @@ function NoAccess() {
       <PageHeader title={t("title")} />
       <div
         role="status"
-        className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+        className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
       >
         <LockIcon className="size-8 text-muted-foreground" aria-hidden />
         <p className="font-medium">{t("noAccess.title")}</p>
@@ -206,7 +206,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div
       role="alert"
-      className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-14 text-center"
+      className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
     >
       <p className="font-medium">{t("loadError.title")}</p>
       <Button variant="outline" size="sm" onClick={onRetry}>

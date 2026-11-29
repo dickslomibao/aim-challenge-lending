@@ -59,7 +59,7 @@ function ClosingContent({ list }: { list: ClosingList }) {
   if (!rows.data) return <Skeleton className="h-64 w-full" aria-busy />;
   if (!rows.data.length)
     return (
-      <p className="rounded-xl border bg-card px-6 py-14 text-center text-sm text-muted-foreground">
+      <p className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground">
         {t("empty")}
       </p>
     );
@@ -218,7 +218,7 @@ function ClosingTable({ rows, columns }: { rows: ApplicationSummary[]; columns: 
   const ta = useTranslations("applications");
   const router = useRouter();
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
+    <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
       <Table>
         <TableHeader>
           <TableRow>
