@@ -11,4 +11,4 @@
 
 ## 2. Verification and docs
 - [x] 2.1 AGENTS.md "Where to edit" / One app, one shell: the Dashboard's widgets and where they live. Verify: text matches the code.
-- [ ] 2.2 Full checks: backoffice lint, `tsc --noEmit`, `vitest run`, `openspec validate add-dashboard`; manual look as Paolo, Rina, Lara, Leo and Diane. Verify: all green.
+- [x] 2.2 Full checks: backoffice lint, `tsc --noEmit`, `vitest run`, `openspec validate add-dashboard`; manual look as Paolo, Rina, Lara, Leo and Diane. Verify: all green.
