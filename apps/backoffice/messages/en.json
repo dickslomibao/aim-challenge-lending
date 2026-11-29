@@ -1129,5 +1129,78 @@
       "wrong_password": "Wrong password",
       "inactive": "Account deactivated"
     }
+  },
+  "reports": {
+    "funnel": {
+      "title": "Origination funnel",
+      "description": "Applications submitted in the period, by where they are now. Drop-off between stages shows where cases stall.",
+      "from": "From",
+      "to": "To",
+      "fromPlaceholder": "From date",
+      "toPlaceholder": "To date",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "booked": "Booked",
+      "declined": "Declined",
+      "inReview": "Still in review",
+      "ofSubmitted": "{rate}% of submitted",
+      "ofApproved": "{rate}% of approved",
+      "lent": "{amount} lent",
+      "funnelTitle": "Funnel",
+      "outcomesTitle": "Outcomes",
+      "outcomesHint": "Every submitted application is approved, declined or still in review.",
+      "byProduct": "By product",
+      "columns": {
+        "product": "Product",
+        "submitted": "Submitted",
+        "approved": "Approved",
+        "approvalRate": "Approval rate",
+        "booked": "Booked",
+        "bookedValue": "Booked value"
+      },
+      "empty": "No applications were submitted in this period.",
+      "note": "Counts follow the day each application was submitted. The Started stage and the split by channel need drafts and intake channels (mobile, web, file intake), which this release does not have: every application is entered by staff.",
+      "noAccess": {
+        "title": "You don't have access to reports.",
+        "description": "Ask your administrator for the View reports permission."
+      },
+      "loadError": {
+        "title": "The funnel could not be loaded.",
+        "retry": "Try again"
+      },
+      "none": "—",
+      "pathsTitle": "Paths to approval",
+      "pathsHint": "Approved automatically by the decision, or by an approver after a referral.",
+      "auto": "Auto-approved",
+      "afterReview": "Approved after review",
+      "straightThrough": "{rate}% straight through",
+      "moneyTitle": "Value",
+      "moneyHint": "Requested by every submitted application, the approved terms, and the amounts lent.",
+      "requested": "Requested",
+      "approvedValue": "Approved",
+      "bookedValueLabel": "Booked",
+      "counterOfferReduction": "{amount} reduced by counter-offers",
+      "stallsTitle": "Where cases stall",
+      "stallsHint": "Open applications of the period by the step they wait on. Select a step to see its cases.",
+      "stallsHintCountsOnly": "Open applications of the period by the step they wait on.",
+      "stages": {
+        "awaiting_review": "Awaiting review",
+        "awaiting_approval": "Awaiting approval",
+        "not_signed": "Approved, not signed",
+        "not_booked": "Signed, not booked",
+        "booking_requested": "Booking requested",
+        "booking_failed": "Booking failed"
+      },
+      "cases": {
+        "description": "Applications of the period waiting on this step, longest waiting first.",
+        "reference": "Reference",
+        "applicant": "Applicant",
+        "amount": "Amount",
+        "waiting": "Waiting",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "empty": "No applications are waiting on this step.",
+        "loadError": "The list could not be loaded."
+      }
+    }
   }
 }

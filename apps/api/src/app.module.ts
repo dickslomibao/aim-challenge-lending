@@ -7,6 +7,7 @@ import {
   AuditModule,
   DecisioningModule,
   ProductsModule,
+  ReportsModule,
 } from '@whitebank/base';
 
 import { SimulatedServicesModule } from './adapters/simulated-services.module';
@@ -24,6 +25,7 @@ import { databaseOptions } from './database';
     DecisioningModule,
     ApplicationsModule,
     AuditModule,
+    ReportsModule,
   ],
   controllers: [AppController],
 })

@@ -27,4 +27,6 @@ export * from "./decisioning/decisioning.service";
 export * from "./decisioning/reason-codes";
 export * from "./decisioning/scorecard";
 export * from "./decisioning/seed";
+export * from "./reports/reports.module";
+export * from "./reports/reports.service";
 export * from "./migrations";

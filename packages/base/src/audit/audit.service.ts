@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { problems, type Principal, type ProblemFieldError } from "@whitebank/core";
 import { DataSource, type EntityManager } from "typeorm";
 
+import { isCalendarDay } from "../common/calendar-day";
 import { auditHash, type AuditContent } from "./audit-hash";
 
 export const AUDIT_CATEGORIES = ["application", "user", "simulator", "sign_in"] as const;
@@ -48,17 +49,6 @@ type Row = {
 };
 
 const PAGE = 50;
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** A real calendar day ("2026-02-30" is not): the parts survive a round trip through Date. */
-function isCalendarDay(value: string): boolean {
-  const m = DATE.exec(value);
-  if (!m) return false;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
-}
-
 const contentOf = (r: Row): AuditContent => ({
   tenantId: r.tenant_id,
   seq: Number(r.seq),

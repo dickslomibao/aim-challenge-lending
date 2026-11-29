@@ -14,6 +14,7 @@ const PROXIED = new Set([
   "applicants",
   "applications",
   "audit-events",
+  "reports",
 ]);
 
 /**
