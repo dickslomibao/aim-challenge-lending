@@ -199,7 +199,8 @@ list), which closes on Cancel without navigating; and an application page with t
 grade, rate and repayment when approved, reason codes with their staff wording, rule results,
 inputs used, rule set version) and the activity history. The application page SHALL lead with
 the amount, tenor, monthly repayment and score, then the next step, and keep the rest behind
-Summary, Decision details and History tabs. The form SHALL check limits and
+Summary, Decision details and History tabs, plus a Repayment schedule tab once the loan is
+booked. The form SHALL check limits and
 required fields before sending, show the API's field errors on the fields, ask for confirmation
 before submitting, and only then close the sheet, go to the refreshed Applications list and confirm
 the new case's reference and decision in a toast. A user without the needed permission SHALL
@@ -239,6 +240,7 @@ see a no-access state and nothing SHALL be loaded.
 - **GIVEN** Paolo has submitted Joel's application
 - **WHEN** he reloads its page or opens it again from the list
 - **THEN** it shows the same status, decision and history
+
 ### Requirement: Translatable text
 All text on the application pages SHALL come from the message catalog.
 

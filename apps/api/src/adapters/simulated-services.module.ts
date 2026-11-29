@@ -11,6 +11,7 @@ import {
 
 import { SimulatedCoreBooking } from './simulated-core-booking';
 import { SimulatedCoreCatalog } from './simulated-core-catalog';
+import { SimulatedCoreRestore } from './simulated-core-restore';
 import {
   SimulatedBureau,
   SimulatedCoreCustomer,
@@ -32,6 +33,7 @@ import { SimulatorRegistry } from './simulator-registry';
     SimulatedCoreCustomer,
     SimulatedESignature,
     SimulatedCoreBooking,
+    SimulatedCoreRestore,
     SimulatorRegistry,
     { provide: CORE_PRODUCT_CATALOG, useExisting: SimulatedCoreCatalog },
     { provide: CREDIT_BUREAU, useExisting: SimulatedBureau },
@@ -52,6 +54,7 @@ import { SimulatorRegistry } from './simulator-registry';
     SimulatedCoreCatalog,
     SimulatedCoreBooking,
     SimulatedESignature,
+    SimulatedCoreRestore,
     SimulatorRegistry,
   ],
 })

@@ -3,9 +3,11 @@ import {
   CoreUnavailableError,
   type CoreLoanBooking,
   type DisbursementRequest,
+  type Instalment,
   type OpenLoanAccountRequest,
 } from '@whitebank/contracts';
 
+import { buildAddOnSchedule } from './repayment-schedule';
 import { readSimulationMode, SimulatedService } from './simulation';
 
 /**
@@ -35,7 +37,7 @@ export class SimulatedCoreBooking
     return this.run(() => {
       const known = this.accounts.get(request.key);
       if (known) return { accountNumber: known.accountNumber };
-      const accountNumber = `LN-${String(this.accounts.size + 1).padStart(8, '0')}`;
+      const accountNumber = `LN-${String(this.nextAccount()).padStart(8, '0')}`;
       this.accounts.set(request.key, { ...request, accountNumber });
       return { accountNumber };
     });
@@ -51,6 +53,37 @@ export class SimulatedCoreBooking
     });
   }
 
+  /**
+   * Accounts core already holds (a real core keeps them; this simulator reloads them at start-up
+   * from the loans booked in it). Keys it knows are left as they are.
+   */
+  restore(accounts: (OpenLoanAccountRequest & { accountNumber: string })[]) {
+    for (const account of accounts)
+      if (!this.accounts.has(account.key))
+        this.accounts.set(account.key, account);
+  }
+
+  /** The next account number, after any restored ones, so numbers never repeat. */
+  private nextAccount() {
+    const used = [...this.accounts.values()].map(
+      (a) => Number(a.accountNumber.replace(/\D/g, '')) || 0,
+    );
+    return Math.max(0, ...used) + 1;
+  }
+
+  /**
+   * The schedule core keeps for an account it opened, calculated from the terms and booking day of
+   * its first opening (a retried key keeps them). Same outage and timeout behaviour as booking.
+   */
+  getSchedule(accountNumber: string): Promise<Instalment[] | null> {
+    return this.run(() => {
+      const account = [...this.accounts.values()].find(
+        (a) => a.accountNumber === accountNumber,
+      );
+      return account ? buildAddOnSchedule(account) : null;
+    });
+  }
+
   describe() {
     const opened = [...this.accounts.values()].map((a) => ({
       subject: a.accountNumber,
@@ -60,7 +93,7 @@ export class SimulatedCoreBooking
       {
         subject: 'Any booking',
         response:
-          'Opens a loan account and disburses; a repeated booking key returns the first result.',
+          "Opens a loan account and disburses; a repeated booking key returns the first result. Keeps each account's add-on repayment schedule.",
       },
       ...opened,
     ];

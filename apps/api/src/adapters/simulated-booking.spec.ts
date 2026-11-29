@@ -11,6 +11,7 @@ const open = {
   tenorMonths: 24,
   rate: '1.20',
   monthlyPayment: '8050.00',
+  valueDate: '2026-11-28',
 };
 
 const hangs = async (p: Promise<unknown>) =>
@@ -88,5 +89,38 @@ describe('SimulatedCoreBooking', () => {
       accountNumber: 'LN-00000001',
     });
     expect(core.accounts.size).toBe(1);
+  });
+});
+
+describe('SimulatedCoreBooking schedule', () => {
+  it('keeps the schedule of an account it opened, from the first booking day on a retry', async () => {
+    const core = new SimulatedCoreBooking();
+    core.mode = 'ok';
+    const { accountNumber } = await core.openLoanAccount(open);
+    // A retried key with a later day keeps the first opening.
+    await core.openLoanAccount({ ...open, valueDate: '2026-12-05' });
+    const schedule = await core.getSchedule(accountNumber);
+    expect(schedule).toHaveLength(24);
+    expect(schedule?.[0]).toEqual({
+      number: 1,
+      dueDate: '2026-12-28',
+      payment: '8050.00',
+      principal: '6250.00',
+      interest: '1800.00',
+      balance: '143750.00',
+    });
+    await expect(core.getSchedule('LN-99999999')).resolves.toBeNull();
+  });
+
+  it('fails in outage mode and never answers in timeout mode', async () => {
+    const core = new SimulatedCoreBooking();
+    core.mode = 'ok';
+    const { accountNumber } = await core.openLoanAccount(open);
+    core.mode = 'outage';
+    await expect(core.getSchedule(accountNumber)).rejects.toBeInstanceOf(
+      CoreUnavailableError,
+    );
+    core.mode = 'timeout';
+    expect(await hangs(core.getSchedule(accountNumber))).toBe('still waiting');
   });
 });

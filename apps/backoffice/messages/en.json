@@ -692,11 +692,35 @@
       "tabs": {
         "summary": "Summary",
         "details": "Decision details",
-        "history": "History ({count})"
+        "history": "History ({count})",
+        "schedule": "Repayment schedule"
       },
       "gradeValue": "Grade {grade}",
       "rulesSummary": "{passed} passed · {failed} failed · {skipped} not evaluated",
-      "requested": "Requested {value}"
+      "requested": "Requested {value}",
+      "schedule": {
+        "title": "Repayment schedule",
+        "source": "From core banking · loan account {account} · read {at}",
+        "reconciled": "Reconciles with the signed terms:",
+        "notReconciled": "Does not reconcile with the signed terms.",
+        "equation": "{count} × {payment} = {total} = {principal} principal + {interest} interest.",
+        "span": "{count} instalments · first due {first} · last due {last}",
+        "even": "Every instalment is {principal} principal + {interest} interest.",
+        "rounding": "Instalment {number} carries the centavo rounding: {principal} principal + {interest} interest.",
+        "roundingTag": "rounding",
+        "columns": {
+          "number": "No.",
+          "due": "Due date",
+          "payment": "Payment",
+          "principal": "Principal",
+          "interest": "Interest",
+          "balance": "Balance left"
+        },
+        "total": "Total",
+        "unavailable": "Core banking is unavailable, so the schedule can't be shown right now. The loan is booked and nothing is lost; core keeps the schedule.",
+        "retry": "Try again",
+        "loadError": "The repayment schedule could not be loaded."
+      }
     },
     "nextStep": {
       "title": "Next step",

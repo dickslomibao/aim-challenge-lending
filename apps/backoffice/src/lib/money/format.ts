@@ -21,6 +21,18 @@ export function usePeso() {
   };
 }
 
+/** PHP amount always with centavos (₱8,050.00), for tables where amounts must line up. */
+export function usePesoCents() {
+  const locale = useLocale();
+  return (amount: string) =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: "PHP",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount as Intl.StringNumericLiteral);
+}
+
 /** The peso sign as the locale writes it (₱), for an amount field's add-on. */
 export function usePesoSign() {
   const locale = useLocale();

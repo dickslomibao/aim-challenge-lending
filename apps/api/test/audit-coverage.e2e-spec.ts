@@ -255,7 +255,7 @@ describe('Audit coverage (e2e)', () => {
     const rows: AuditEventView[] = [];
     let before: number | null = null;
     do {
-      const res = await http()
+      const res: request.Response = await http()
         .get('/audit-events')
         .query(before ? { before: String(before) } : {})
         .set(as('leo'))

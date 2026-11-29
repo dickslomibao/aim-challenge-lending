@@ -39,6 +39,20 @@ export type OpenLoanAccountRequest = {
   tenorMonths: number;
   rate: string;
   monthlyPayment: string;
+  /** The booking day (YYYY-MM-DD, the bank's calendar); due dates count from it. */
+  valueDate: string;
+};
+
+/** One repayment instalment as core schedules it. Money as decimal strings (ADR-003 R5). */
+export type Instalment = {
+  number: number;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  payment: string;
+  principal: string;
+  interest: string;
+  /** Principal left after this instalment. */
+  balance: string;
 };
 
 export type DisbursementRequest = {
@@ -52,6 +66,11 @@ export type DisbursementRequest = {
 export interface CoreLoanBooking {
   openLoanAccount(request: OpenLoanAccountRequest): Promise<{ accountNumber: string }>;
   disburse(request: DisbursementRequest): Promise<{ reference: string }>;
+  /**
+   * The loan account's repayment schedule, as core keeps it (PRD P2: lending reads it live and
+   * stores no copy). Null for an account core does not know.
+   */
+  getSchedule(accountNumber: string): Promise<Instalment[] | null>;
 }
 
 /** Nest injection token for the CoreLoanBooking implementation. */

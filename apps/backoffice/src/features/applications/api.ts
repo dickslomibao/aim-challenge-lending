@@ -91,6 +91,7 @@ export const applicationsKeys = {
   nextSteps: () => [...applicationsKeys.all, "next-steps"] as const,
   reviewReasons: () => [...applicationsKeys.all, "review-reasons"] as const,
   applicants: () => [...applicationsKeys.all, "applicants"] as const,
+  schedule: (id: string) => [...applicationsKeys.all, "schedule", id] as const,
 };
 
 const outcomes: DecisionOutcome[] = ["approved", "referred", "declined"];

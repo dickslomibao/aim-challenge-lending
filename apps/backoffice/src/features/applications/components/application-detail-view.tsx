@@ -30,6 +30,7 @@ import { LoadError, NoAccess } from "./access-states";
 import { NextStepPanel } from "./next-step-panel";
 import { shownTerms } from "../types";
 import { ReasonCodeList } from "./reason-code-list";
+import { RepaymentScheduleTab } from "./repayment-schedule";
 import { RevealAccount } from "./step-parts";
 import { StatusBadge } from "./status-badge";
 
@@ -109,6 +110,9 @@ function Detail({ application: a }: { application: ApplicationDetail }) {
           <TabsTrigger value="history">
             {t("tabs.history", { count: a.history.length })}
           </TabsTrigger>
+          {a.status === "booked" ? (
+            <TabsTrigger value="schedule">{t("tabs.schedule")}</TabsTrigger>
+          ) : null}
         </TabsList>
         <TabsContent value="summary" forceMount className={tab}>
           <div className="grid gap-6 lg:grid-cols-2">
@@ -128,6 +132,12 @@ function Detail({ application: a }: { application: ApplicationDetail }) {
         <TabsContent value="history" forceMount className={tab}>
           <History application={a} />
         </TabsContent>
+        {a.status === "booked" ? (
+          // Not force-mounted: the schedule is read from core only when this tab opens.
+          <TabsContent value="schedule" className="min-w-0">
+            <RepaymentScheduleTab applicationId={a.id} />
+          </TabsContent>
+        ) : null}
       </Tabs>
     </>
   );

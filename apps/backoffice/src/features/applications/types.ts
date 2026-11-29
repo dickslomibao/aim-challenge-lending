@@ -305,3 +305,23 @@ export const nextStepPermissions = [
 export const hasNextSteps = (permissions: readonly string[]) =>
   permissions.includes("application.view") &&
   nextStepPermissions.some((p) => permissions.includes(p));
+
+/** One instalment of a booked loan's schedule, as core keeps it. Money as decimal strings. */
+export type Instalment = {
+  number: number;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  payment: string;
+  principal: string;
+  interest: string;
+  balance: string;
+};
+
+/** A booked loan's repayment schedule, read live from core and checked against the signed terms. */
+export type RepaymentSchedule = {
+  accountNumber: string;
+  readAt: string;
+  instalments: Instalment[];
+  totals: { payment: string; principal: string; interest: string };
+  reconciled: boolean;
+};

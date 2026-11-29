@@ -1,4 +1,5 @@
 import type { ApplicantDto, ApplicationDetailDto, ApplicationSummaryDto } from "./api";
+import type { RepaymentSchedule } from "./types";
 
 /** The seeded applicants as GET /applicants returns them. Test fixture. */
 export const mockApplicants: ApplicantDto[] = [
@@ -452,3 +453,46 @@ export const joelRound2: ApplicationDetailDto = {
     { ...joelRound1, round: 2, amount: "100000.00", monthlyPayment: "4377.78" },
   ],
 };
+
+/** An add-on schedule as the simulated core builds it (equal payments, rounding in the last one). */
+export function mockSchedule(
+  amount: number,
+  months: number,
+  payment: string,
+  firstDue: [number, number, number],
+): RepaymentSchedule {
+  const even = Math.round((amount / months) * 100) / 100;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  let paid = 0;
+  const instalments = Array.from({ length: months }, (_, i) => {
+    const principal =
+      i < months - 1 ? even : Math.round((amount - even * (months - 1)) * 100) / 100;
+    paid = Math.round((paid + principal) * 100) / 100;
+    const total = firstDue[1] - 1 + i;
+    const year = firstDue[0] + Math.floor(total / 12);
+    return {
+      number: i + 1,
+      dueDate: `${year}-${pad((total % 12) + 1)}-${pad(firstDue[2])}`,
+      payment,
+      principal: principal.toFixed(2),
+      interest: (Number(payment) - principal).toFixed(2),
+      balance: (amount - paid).toFixed(2),
+    };
+  });
+  const sum = (k: "payment" | "principal" | "interest") =>
+    instalments.reduce((t, r) => t + Math.round(Number(r[k]) * 100), 0) / 100;
+  return {
+    accountNumber: "LN-00000001",
+    readAt: "2026-11-28T10:00:00.000Z",
+    instalments,
+    totals: {
+      payment: sum("payment").toFixed(2),
+      principal: sum("principal").toFixed(2),
+      interest: sum("interest").toFixed(2),
+    },
+    reconciled: true,
+  };
+}
+
+/** Maria's booked loan: 24 × ₱8,050.00 from 28 December 2026. */
+export const mariaSchedule = mockSchedule(150000, 24, "8050.00", [2026, 12, 28]);

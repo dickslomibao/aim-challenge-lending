@@ -12,11 +12,13 @@ import {
 import { ProblemException, problems, type Principal } from "@whitebank/core";
 import { DataSource, type EntityManager } from "typeorm";
 
+import { CLOCK, type Clock } from "../common/clock";
 import { readCoreTimeoutMs, readESignTimeoutMs, withDeadline } from "../common/deadline";
 import { ApplicationsService, type ApplicationDetail } from "./applications.service";
 import { disclosureHash, sameTerms, type Disclosure } from "./disclosure";
 import { OFFER_COLUMNS, OFFER_JOIN, offeredDisclosure, type OfferRow } from "./offer-terms";
 import { ApplicationEvents } from "./application-events";
+import { isWellFormed, reconcile, totalsOf, type ScheduleView } from "./schedule";
 import { updateCount } from "./update-count";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,6 +67,7 @@ export class BookingService {
     @Inject(E_SIGNATURE) private readonly esign: ESignature,
     @Inject(CORE_LOAN_BOOKING) private readonly core: CoreLoanBooking,
     private readonly events: ApplicationEvents,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /**
@@ -258,6 +261,8 @@ export class BookingService {
             tenorMonths: disclosure.tenorMonths,
             rate: disclosure.rate,
             monthlyPayment: disclosure.monthlyPayment,
+            // Due dates count from the booking day (the bank's calendar).
+            valueDate: this.clock.today(),
           }),
           this.coreTimeoutMs,
         ));
@@ -337,6 +342,55 @@ export class BookingService {
     const offer = offeredDisclosure(c, c.terms_version);
     if (!offer) throw notSignable();
     return offer;
+  }
+
+  /**
+   * The booked loan's repayment schedule, read live from core (PRD P2: lending stores no copy),
+   * checked against the signed disclosure (spec "Schedule API").
+   */
+  async schedule(me: Principal, id: string): Promise<ScheduleView> {
+    const c = await this.load(me.tenantId, id);
+    const [row] = await this.db.query<
+      { core_account_number: string | null; disclosure: Disclosure }[]
+    >(
+      `SELECT b.core_account_number, g.disclosure
+         FROM bookings b JOIN loan_agreements g ON g.application_id = b.application_id
+        WHERE b.application_id = $1`,
+      [c.id],
+    );
+    if (c.status !== "booked" || !row?.core_account_number)
+      throw problems.conflict("not_booked", "Only a booked loan has a repayment schedule.");
+    let instalments: Awaited<ReturnType<CoreLoanBooking["getSchedule"]>>;
+    try {
+      instalments = await withDeadline(
+        this.core.getSchedule(row.core_account_number),
+        this.coreTimeoutMs,
+      );
+    } catch (error) {
+      if (!(error instanceof CoreUnavailableError)) throw error;
+      instalments = null;
+      this.log.warn(
+        `Core banking unavailable (${error.reason}) reading the schedule of ${c.reference}.`,
+      );
+    }
+    // Core is another system: an answer that is not a list of well-formed instalments counts as
+    // core being unavailable, never as a 500 from the arithmetic below.
+    if (instalments && !isWellFormed(instalments)) {
+      this.log.warn(`Core banking sent a malformed schedule for ${c.reference}.`);
+      instalments = null;
+    }
+    if (!instalments)
+      throw problems.unavailable(
+        "core_unavailable",
+        "Core banking is unavailable, so the repayment schedule can't be read right now. Try again later.",
+      );
+    return {
+      accountNumber: row.core_account_number,
+      readAt: new Date().toISOString(),
+      instalments,
+      totals: totalsOf(instalments),
+      reconciled: reconcile(instalments, row.disclosure),
+    };
   }
 
   private async load(tenantId: string, id: string): Promise<CaseRow> {

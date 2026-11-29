@@ -112,6 +112,12 @@ export class ApplicationsController {
   get(@CurrentUser() me: Principal, @Param("id") id: string) {
     return this.applications.get(me.tenantId, id);
   }
+  /** The booked loan's repayment schedule, read live from core and checked against the signed terms. */
+  @Get(":id/schedule")
+  @RequirePermission("application.view")
+  schedule(@CurrentUser() me: Principal, @Param("id") id: string) {
+    return this.booking.schedule(me, id);
+  }
 
   /** F2 step 3 (loan officer): record which documents were requested, from the fixed list. */
   @Post(":id/info-requests")

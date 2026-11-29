@@ -9,7 +9,13 @@ import {
   type ApplicationDetailDto,
   type ApplicationSummaryDto,
 } from "./api";
-import { closingLists, type ClosingList, type NextStepCounts, type ReviewReason } from "./types";
+import {
+  closingLists,
+  type ClosingList,
+  type NextStepCounts,
+  type RepaymentSchedule,
+  type ReviewReason,
+} from "./types";
 
 export type { NextStepCounts } from "./types";
 
@@ -57,3 +63,15 @@ export const reviewReasonsQuery = queryOptions({
   queryFn: () => apiClient<ReviewReason[]>("/applications/review-reasons"),
   staleTime: Infinity,
 });
+
+/**
+ * A booked loan's repayment schedule, read live from core by the API each time. Loaded only when
+ * the tab opens; a core outage (503) is shown with Try again instead of retried automatically.
+ */
+export const scheduleQuery = (id: string) =>
+  queryOptions({
+    queryKey: applicationsKeys.schedule(id),
+    queryFn: () => apiClient<RepaymentSchedule>(`/applications/${encodeURIComponent(id)}/schedule`),
+    retry: false,
+    staleTime: 0,
+  });

@@ -438,6 +438,19 @@ erDiagram
 | `recommendations` | One row per recommendation round on a referred case, with the approver's decision. A recommendation inserts the next round; a decision is written once; a Return keeps the round with its reason for return. Rows are never overwritten or deleted. | `UNIQUE (application_id, round)`; terms set if and only if the outcome is not `decline`; `decided_by <> recommended_by`; a returned round has a `decision_note`. Every approval action needs the approver's current limit ≥ the case amount (recommended, or requested for a decline; API, 403 `authority_exceeded`). |
 | `bookings` | The booking in core: maker, checker, disbursement account, core account number, disbursement reference, last failure. Its `id` is the idempotency key on every core call. | One per application; `checked_by <> requested_by`; a booked row has an account number, a disbursement reference and a time. |
 
+### Repayment schedule (read from core, not stored)
+
+No lending table holds instalments. PRD principle P2 and the data ownership rule keep schedules in
+core: `GET /applications/:id/schedule` (`application.view`, booked loans only, else 409
+`not_booked`) asks core through `CoreLoanBooking.getSchedule(bookings.core_account_number)` each
+time, checks the instalments against the signed `loan_agreements.disclosure` (every payment = the
+signed monthly payment; Σ payment = total repayable, Σ principal = amount, Σ interest = total
+interest) and returns them with `reconciled`. A core outage answers 503 `core_unavailable`. The
+simulated core calculates the add-on schedule from the terms and booking day (`valueDate`) of the
+account it opened: equal payments, rounding in the last instalment's principal/interest, due dates
+monthly from the booking day (month-end when the day does not exist). The simulator keeps its accounts in memory and reloads
+the booked loans at start-up (`SimulatedCoreRestore`), so schedules survive an API restart.
+
 ### Statuses explained
 
 `applications.status`: where the case is now. It only moves forward, by a conditional update in
