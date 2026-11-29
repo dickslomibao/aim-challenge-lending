@@ -54,7 +54,10 @@
   "common": {
     "cancel": "Cancel",
     "noLimit": "No limit",
-    "actions": "Actions"
+    "actions": "Actions",
+    "datePicker": {
+      "clear": "Clear {label}"
+    }
   },
   "usersRoles": {
     "title": "Users and roles",
@@ -112,6 +115,10 @@
       "tenantAdmin": {
         "name": "Tenant administrator",
         "description": "Manages users, roles and the bank’s settings."
+      },
+      "complianceAuditor": {
+        "name": "Compliance / audit",
+        "description": "Reads every screen and searches the audit log; changes nothing."
       }
     },
     "roleCard": {
@@ -208,6 +215,10 @@
       "reports_view": {
         "title": "View reports",
         "description": "See reports and dashboards."
+      },
+      "audit_view": {
+        "title": "View audit log",
+        "description": "Search the audit log of every user, system and configuration action, and verify it."
       }
     },
     "permissionAreas": {
@@ -217,7 +228,8 @@
       "decisioning": "Decisioning",
       "simulators": "Simulated services",
       "access": "Access",
-      "reports": "Reports"
+      "reports": "Reports",
+      "audit": "Audit"
     },
     "permissionLevels": {
       "view": "View",
@@ -992,6 +1004,106 @@
       "within": "Within your limit",
       "above": "Above your limit",
       "none": "No limit"
+    }
+  },
+  "audit": {
+    "title": "Audit log",
+    "description": "Every user, system and configuration action in the bank, newest first. Events are never changed or deleted.",
+    "noAccess": {
+      "title": "You don't have access to the audit log.",
+      "description": "Ask your administrator for the View audit log permission."
+    },
+    "loadError": {
+      "title": "The audit log could not be loaded.",
+      "retry": "Try again"
+    },
+    "chain": {
+      "verified": "Chain verified · {count, plural, one {# event} other {# events}}",
+      "broken": "Chain broken at #{seq}"
+    },
+    "columns": {
+      "when": "When",
+      "who": "Who",
+      "action": "Action",
+      "record": "Record",
+      "details": "Details"
+    },
+    "system": "System",
+    "none": "none",
+    "empty": "No events match these filters.",
+    "loadMore": "Load more",
+    "loading": "Loading…",
+    "filters": {
+      "search": "Search the audit log",
+      "searchPlaceholder": "Search by person, record or action",
+      "searchAction": "Search",
+      "category": "Category",
+      "from": "From",
+      "to": "To",
+      "fromPlaceholder": "From date",
+      "toPlaceholder": "To date"
+    },
+    "categories": {
+      "all": "All categories",
+      "application": "Application",
+      "user": "User",
+      "simulator": "Simulated service",
+      "sign_in": "Sign-in"
+    },
+    "actions": {
+      "submitted": "Submitted the application",
+      "decided": "Decided by the system",
+      "info_requested": "Requested information",
+      "info_received": "Information received",
+      "recommended": "Recommended",
+      "approval_approved": "Approved by the approver",
+      "approval_declined": "Declined by the approver",
+      "approval_returned": "Returned to the loan officer",
+      "sent_for_signature": "Sent for e-signature",
+      "signed": "Accepted and e-signed",
+      "signature_failed": "E-signature send failed",
+      "booking_requested": "Booking requested",
+      "booking_failed": "Booking failed",
+      "booked": "Booked and disbursed",
+      "user_invited": "Invited a user",
+      "user_renamed": "Changed a user's name",
+      "user_email_changed": "Changed a user's email",
+      "user_role_changed": "Changed a user's role",
+      "user_limit_changed": "Changed an approval limit",
+      "user_deactivated": "Deactivated a user",
+      "user_reactivated": "Reactivated a user",
+      "simulator_mode_changed": "Switched a simulated service",
+      "sign_in_succeeded": "Signed in",
+      "sign_in_refused": "Sign-in refused"
+    },
+    "fields": {
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "limit": "Limit",
+      "status": "Status",
+      "mode": "Mode",
+      "reason": "Reason",
+      "outcome": "Outcome",
+      "reasonCodes": "Reason codes",
+      "reasonCode": "Reason code",
+      "items": "Documents",
+      "amount": "Amount",
+      "tenorMonths": "Tenor (months)",
+      "note": "Note",
+      "channel": "Channel",
+      "to": "Sent to",
+      "disbursementAccount": "Disbursement account",
+      "verifiedMonthlyIncome": "Verified income",
+      "round": "Round",
+      "envelopeId": "Envelope",
+      "accountNumber": "Loan account",
+      "disbursementReference": "Disbursement reference",
+      "step": "Step"
+    },
+    "reasons": {
+      "wrong_password": "Wrong password",
+      "inactive": "Account deactivated"
     }
   }
 }

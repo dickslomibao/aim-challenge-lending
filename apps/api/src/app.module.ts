@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   AccessModule,
   ApplicationsModule,
+  AuditModule,
   DecisioningModule,
   ProductsModule,
 } from '@whitebank/base';
@@ -22,6 +23,7 @@ import { databaseOptions } from './database';
     ProductsModule,
     DecisioningModule,
     ApplicationsModule,
+    AuditModule,
   ],
   controllers: [AppController],
 })

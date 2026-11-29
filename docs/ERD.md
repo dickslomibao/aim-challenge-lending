@@ -96,26 +96,28 @@ Every seeded user's password is `DEFAULT_USER_PASSWORD` (`12345678` in the demo)
 
 ### Roles and permissions
 
-| Permission key | Level | Title | Loan officer | Approver | Loan operations | Ops supervisor | Tenant admin |
-|---|---|---|:-:|:-:|:-:|:-:|:-:|
-| `application.create` | manage | Create applications | ✓ | | | | |
-| `application.view` | view | View applications | ✓ | ✓ | ✓ | ✓ | |
-| `referral.review` | manage | Review referred cases | ✓ | ✓ | | | |
-| `terms.recommend` | manage | Recommend amount and terms | ✓ | | | | |
-| `application.approve` | manage | Approve within their limit | | ✓ | | | |
-| `booking.create` | manage | Book loans in core | | | ✓ | | |
-| `booking.check` | manage | Check bookings | | | | ✓ | |
-| `users.view` | view | View users | | | | | ✓ |
-| `users.manage` | manage | Manage users | | | | | ✓ |
-| `roles.view` | view | View roles | | | | | ✓ |
-| `roles.manage` | manage | Manage roles (role editor, later) | | | | | ✓ |
-| `permissions.view` | view | View permissions | | | | | ✓ |
-| `products.view` | view | View products | ✓ | | | | ✓ |
-| `decisioning.view` | view | View decisioning | | | | | ✓ |
-| `simulators.manage` | manage | Switch simulated services | | | | | ✓ |
-| `reports.view` | view | View reports | | ✓ | | | ✓ |
+| Permission key | Level | Title | Loan officer | Approver | Loan operations | Ops supervisor | Tenant admin | Compliance |
+|---|---|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| `application.create` | manage | Create applications | ✓ | | | | | |
+| `application.view` | view | View applications | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| `referral.review` | manage | Review referred cases | ✓ | ✓ | | | | |
+| `terms.recommend` | manage | Recommend amount and terms | ✓ | | | | | |
+| `application.approve` | manage | Approve within their limit | | ✓ | | | | |
+| `booking.create` | manage | Book loans in core | | | ✓ | | | |
+| `booking.check` | manage | Check bookings | | | | ✓ | | |
+| `users.view` | view | View users | | | | | ✓ | ✓ |
+| `users.manage` | manage | Manage users | | | | | ✓ | |
+| `roles.view` | view | View roles | | | | | ✓ | ✓ |
+| `roles.manage` | manage | Manage roles (role editor, later) | | | | | ✓ | |
+| `permissions.view` | view | View permissions | | | | | ✓ | ✓ |
+| `products.view` | view | View products | ✓ | | | | ✓ | ✓ |
+| `decisioning.view` | view | View decisioning | | | | | ✓ | ✓ |
+| `simulators.manage` | manage | Switch simulated services | | | | | ✓ | |
+| `reports.view` | view | View reports | | ✓ | | | ✓ | ✓ |
+| `audit.view` | view | View audit log | | | | | ✓ | ✓ |
 
-Role keys: `loanOfficer`, `approver`, `opsMaker`, `opsChecker`, `tenantAdmin`.
+Role keys: `loanOfficer`, `approver`, `opsMaker`, `opsChecker`, `tenantAdmin`, `complianceAuditor`
+(Compliance / audit: view permissions only, plus the audit log).
 
 ### Users
 
@@ -127,11 +129,12 @@ Role keys: `loanOfficer`, `approver`, `opsMaker`, `opsChecker`, `tenantAdmin`.
 | Marco Bautista | marco.bautista@whitebank.test | opsMaker | – | F1, F2: books (maker) |
 | Lara Gomez | lara.gomez@whitebank.test | opsChecker | – | F1, F2: checks booking (checker) |
 | Leo Santiago | leo.santiago@whitebank.test | tenantAdmin | – | Users and roles screen |
+| Diane Yu | diane.yu@whitebank.test | complianceAuditor | – | Compliance › Audit log (read-only everywhere) |
 
 Fixed IDs (stable for tests and links): tenant `00000000-0000-4000-8000-000000000001`;
-users `10000000-0000-4000-8000-00000000000{1..6}` in the order Paolo, Ben, Rina, Marco, Lara, Leo;
-roles `20000000-0000-4000-8000-00000000000{1..5}` in the order loanOfficer, approver, opsMaker,
-opsChecker, tenantAdmin.
+users `10000000-0000-4000-8000-00000000000{1..7}` in the order Paolo, Ben, Rina, Marco, Lara, Leo,
+Diane; roles `20000000-0000-4000-8000-00000000000{1..6}` in the order loanOfficer, approver,
+opsMaker, opsChecker, tenantAdmin, complianceAuditor.
 
 ### Example: limit history
 
@@ -482,6 +485,41 @@ Seed (`seedApplicants`, after the access seed): Maria Santos (born 1990-05-12), 
 009876543210, Rosa 005551234567; each filled in on existing rows that have none), ids `50000000-0000-4000-8000-00000000000{1..3}`,
 the same ids the simulators answer for. Employers are assumptions. Applications are not seeded.
 
+## Audit log
+
+Every action that changes data or access, per bank, append-only and hash-chained (PRD
+LND-PLT-004, change `add-audit-log`; AGENTS.md › Audit log).
+
+```mermaid
+erDiagram
+  TENANTS ||--o{ AUDIT_EVENTS : "chain per bank"
+  USERS ||--o{ AUDIT_EVENTS : "actor (null = system)"
+  AUDIT_EVENTS {
+    uuid id PK
+    uuid tenant_id FK
+    bigint seq "1, 2, ... per tenant, no gaps"
+    timestamptz at "milliseconds, set by the service"
+    uuid actor_id FK "null = the system"
+    text actor_name "name at that moment"
+    text category "application | user | simulator | sign_in"
+    text action "e.g. booked, user.limit_changed"
+    text entity_type
+    text entity_id
+    text entity_label "APP-1005, Ben Ocampo, CreditBureau"
+    jsonb detail "before/after, or the step's detail"
+    text prev_hash "null only for seq 1"
+    text hash "sha256(prev_hash + canonical content)"
+  }
+```
+
+| Rule | How |
+|---|---|
+| Never updated or deleted | Trigger `audit_events_append_only` (`BEFORE UPDATE OR DELETE`) raises an error. TRUNCATE is not blocked (tests reset the database with it). |
+| One chain per bank, in order | `UNIQUE (tenant_id, seq)`; `CHECK ((seq = 1) = (prev_hash IS NULL))`; `AuditService.record()` takes a per-bank advisory lock in the caller's transaction, reads the last row, and inserts `seq + 1` with the hash. |
+| Written with the action | In the action's own transaction: application steps through `ApplicationEvents.write()` (also writes `application_events`), user changes in `AccessService`, sign-ins in `login()`; simulator switches (in memory) right after, in a transaction of their own. |
+| What is recorded | Application steps; `user.invited`, `user.renamed`, `user.email_changed`, `user.role_changed`, `user.limit_changed`, `user.deactivated`, `user.reactivated` (before/after); `simulator.mode_changed`; `sign_in.succeeded`, `sign_in.refused` (`wrong_password`, `inactive`) for existing accounts. Not reads; not unknown emails. |
+| Verification | `GET /audit-events/verify` recomputes every hash in `seq` order and reports `{ intact, count, brokenAt }`. |
+
 ## How the API uses it
 
 | Rule | Where |
@@ -495,6 +533,7 @@ the same ids the simulators answer for. Employers are assumptions. Applications 
 | `GET /decisioning/config` needs `decisioning.view` and returns the published rule set, reason codes and product limits of the caller's bank. `GET /simulated-services` and `PATCH /simulated-services/:key` need `simulators.manage`. | `DecisioningService`, `SimulatedServicesController` |
 | `GET /applicants` and `POST /applications` need `application.create`; `GET /applications` (optional `status` filter, comma-separated, used by the Closing and booking lists; each row carries a booking summary from `bookings`) `GET /applications/:id` and `GET /applications/next-steps` (sidebar counts of cases waiting for the caller, by permission) need `application.view`. Field errors come back together with stable codes; a bureau, KYC/AML or core customer failure refers the application for manual review instead of declining it. | `ApplicationsService`, `decide` |
 | `POST /applications/:id/signature` needs `application.create`; `POST /applications/:id/booking` needs `booking.create`; `POST /applications/:id/booking/release` needs `booking.check` and refuses the maker (403 `maker_checker`). Each moves the status only from the expected one (409 `not_signable` / `not_bookable`); an e-signature or core failure answers 503 and is recorded. | `BookingService` |
+| `GET /audit-events` (newest first, 50 per page, `category`, `q`, `from`, `to`, cursor `before`) and `GET /audit-events/verify` need `audit.view` and see only the caller's bank. | `AuditService`, `AuditController` |
 | Changes to users are saved one at a time per bank, so two admins saving at the same moment can't leave the bank without an admin or give someone two current limits. | `AccessService.lockTenant` (PostgreSQL advisory lock, released when the save ends) |
 
 ## Later (not in the MVP)
@@ -505,4 +544,5 @@ the same ids the simulators answer for. Employers are assumptions. Applications 
 - Several roles per user: drop `user_roles_one_role`.
 - Approval matrix by product and risk grade (PRD LND-WF-004) as versioned configuration; the
   per-user `authority_limits` stay as each person's ceiling.
-- Audit log of user, role and limit changes (PRD LND-PLT-004).
+- Audit log: logging reads and data access (LND-CMP-010), export and retention, and anchoring the
+  latest hash outside the database.

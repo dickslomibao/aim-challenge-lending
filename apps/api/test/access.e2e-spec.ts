@@ -257,6 +257,7 @@ describe('Access API (e2e)', () => {
         'application.approve',
         'application.create',
         'application.view',
+        'audit.view',
         'booking.check',
         'booking.create',
         'decisioning.view',
@@ -271,7 +272,7 @@ describe('Access API (e2e)', () => {
         'users.manage',
         'users.view',
       ]);
-      // Grouped by area in a fixed order: applications, booking, products, access, reports.
+      // Grouped by area in a fixed order, ending with reports and audit.
       const areas = (catalog.body as { area: string }[]).map((p) => p.area);
       expect([...new Set(areas)]).toEqual([
         'applications',
@@ -281,6 +282,7 @@ describe('Access API (e2e)', () => {
         'simulators',
         'access',
         'reports',
+        'audit',
       ]);
     });
   });

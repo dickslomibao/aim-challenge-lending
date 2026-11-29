@@ -6,6 +6,7 @@ import { CreateApplications1764600000000 } from "./1764600000000-create-applicat
 import { CreateBookings1764700000000 } from "./1764700000000-create-bookings";
 import { AddSignatureDelivery1764710000000 } from "./1764710000000-add-signature-delivery";
 import { CreateRecommendations1764720000000 } from "./1764720000000-create-recommendations";
+import { CreateAuditEvents1764730000000 } from "./1764730000000-create-audit-events";
 
 /** All migrations in order. The API's data source runs these. */
 export const migrations = [
@@ -17,4 +18,5 @@ export const migrations = [
   CreateBookings1764700000000,
   AddSignatureDelivery1764710000000,
   CreateRecommendations1764720000000,
+  CreateAuditEvents1764730000000,
 ];

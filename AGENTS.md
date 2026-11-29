@@ -116,7 +116,7 @@ docs/
   (8 h). The backoffice keeps it in the httpOnly `wb_session` cookie; only its server sends it as
   `Authorization: Bearer` (`lib/api/server.ts`, the `/api/*` proxy, server actions).
 - The `/api/*` proxy only forwards allowlisted areas (`PROXIED` in `app/api/[...path]/route.ts`:
-  `me`, `users`, `roles`, `permissions`, `products`, `decisioning`, `simulated-services`, `applicants`, `applications`; add a new feature's area there), never `auth/*`, and
+  `me`, `users`, `roles`, `permissions`, `products`, `decisioning`, `simulated-services`, `applicants`, `applications`, `audit-events`; add a new feature's area there), never `auth/*`, and
   POST/PATCH need a same-origin `Origin` and a JSON body (CSRF). Money stays a decimal string in the UI too (`lib/money/`: `money.ts` parses and compares, `format.ts` has `usePeso`).
 - `src/proxy.ts` sends visitors without the cookie to `/login` (307); the shell layout redirects
   when the token is expired or the user was deactivated; the API verifies every token.
@@ -124,6 +124,21 @@ docs/
   password change and reset, forcing a new password on first sign-in.
 - Seeded accounts and fixed UUIDs: `packages/base/src/access/seed.ts` (the sign-in dropdown lists
   them from `apps/backoffice/src/lib/api/identity.ts`; invited users are not in the dropdown).
+
+## Audit log (LND-PLT-004)
+- Every action that changes data or access is audited: every POST/PATCH/PUT/DELETE handler, sign-in
+  (success, and refusal for an existing account), simulator switches, and any new state change.
+  Write it with `AuditService.record()` (`packages/base/src/audit/`) inside the same transaction as
+  the change, so both commit or neither does; application steps go through
+  `ApplicationEvents.write()`, which writes the case history and the audit event together.
+- An event says who (or the system), what, which record, when, and the values before and after for
+  changes. Never passwords, hashes or tokens.
+- `audit_events` is append-only: never UPDATE or DELETE it (the database refuses); each bank's
+  events form a hash chain that `GET /audit-events/verify` checks.
+- Tests: every write endpoint has an e2e test asserting its audit event (actor, action, record,
+  before/after) and that a refused call writes none. The guard `apps/api/test/audit-coverage.e2e-spec.ts`
+  lists the app's write routes and fails when one has no entry in its audited map: a new endpoint
+  adds its entry and its test in the same PR. Reads are not audited.
 
 ## UI: shadcn/ui
 - All shared components are shadcn/ui (Radix, `radix-nova` style) in `packages/ui`.
@@ -164,7 +179,8 @@ workspace with `pnpm --filter <name> format`).
 1. Read the spec and the module's code.
 2. Propose (`/openspec-propose`). Verify with the proposal-verifier agent.
 3. Implement strictly per tasks.md. No drive-by refactors.
-4. Every Scenario gets a test. Docs change in the same PR.
+4. Every Scenario gets a test. Every new action writes an audit event, with a test (see Audit log).
+   Docs change in the same PR.
 5. `/spec-review`, manual test, `/code-review` until each is clean.
 
 ## Branches, commits and PRs

@@ -4,6 +4,7 @@ import { ThrottlerModule } from "@nestjs/throttler";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { PermissionsGuard, PRINCIPAL_RESOLVER } from "@whitebank/core";
 
+import { AuditRecorderModule } from "../audit/audit-recorder.module";
 import { AccessController } from "./access.controller";
 import { AccessService } from "./access.service";
 import { AuthController } from "./auth.controller";
@@ -14,6 +15,7 @@ import { loginThrottlers } from "./login-limits";
 @Module({
   imports: [
     TypeOrmModule.forFeature(accessEntities),
+    AuditRecorderModule,
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: readAuthSecret(),

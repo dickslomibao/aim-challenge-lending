@@ -116,6 +116,14 @@ export const PERMISSIONS = [
     title: "View reports",
     description: "See reports and dashboards.",
   },
+  {
+    key: "audit.view",
+    area: "audit",
+    level: "view",
+    title: "View audit log",
+    description:
+      "Search the audit log of every user, system and configuration action, and verify it.",
+  },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];

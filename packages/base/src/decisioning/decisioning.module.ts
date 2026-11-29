@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 
 import { AccessModule } from "../access/access.module";
+import { AuditRecorderModule } from "../audit/audit-recorder.module";
 import { DecisioningController, SimulatedServicesController } from "./decisioning.controller";
 import { DecisioningService } from "./decisioning.service";
 
@@ -9,7 +10,7 @@ import { DecisioningService } from "./decisioning.service";
  * provider from the app (the simulator registry in apps/api).
  */
 @Module({
-  imports: [AccessModule],
+  imports: [AccessModule, AuditRecorderModule],
   controllers: [DecisioningController, SimulatedServicesController],
   providers: [DecisioningService],
 })

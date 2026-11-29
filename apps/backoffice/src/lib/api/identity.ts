@@ -15,4 +15,5 @@ export const demoAccounts = [
   { email: "rina.aquino@whitebank.test", name: "Rina Aquino", roleKey: "approver" },
   { email: "marco.bautista@whitebank.test", name: "Marco Bautista", roleKey: "opsMaker" },
   { email: "lara.gomez@whitebank.test", name: "Lara Gomez", roleKey: "opsChecker" },
+  { email: "diane.yu@whitebank.test", name: "Diane Yu", roleKey: "complianceAuditor" },
 ] as const;

@@ -16,6 +16,7 @@ import {
 } from "./applications.service";
 import { INFO_ITEMS, infoRequestsFrom, outstandingItems, type InfoItem } from "./info-items";
 import { BookingService } from "./booking.service";
+import { ApplicationEvents } from "./application-events";
 import { updateCount } from "./update-count";
 import { checkLimits } from "./validate";
 
@@ -80,6 +81,7 @@ export class ReferralService {
     private readonly db: DataSource,
     private readonly applications: ApplicationsService,
     private readonly booking: BookingService,
+    private readonly events: ApplicationEvents,
   ) {}
 
   /** Reason codes an officer can give: override, counter-offer and decline, in catalog order. */
@@ -101,7 +103,7 @@ export class ReferralService {
       const outstanding = outstandingItems(await this.lockedInfoLines(q, c.id));
       if (items.some((i) => outstanding.includes(i)))
         throw problems.validation([{ field: "items", code: "item_already_requested" }]);
-      await this.event(q, c.id, me.id, "info_requested", { items });
+      await this.events.write(q, c.id, me.id, "info_requested", { items });
     });
     return this.applications.get(me.tenantId, c.id);
   }
@@ -131,7 +133,7 @@ export class ReferralService {
       const outstanding = outstandingItems(await this.lockedInfoLines(q, c.id));
       if (items.some((i) => !outstanding.includes(i)))
         throw problems.validation([{ field: "items", code: "item_not_requested" }]);
-      await this.event(q, c.id, me.id, "info_received", {
+      await this.events.write(q, c.id, me.id, "info_received", {
         items,
         ...(verified ? { verifiedMonthlyIncome: verified } : {}),
       });
@@ -247,7 +249,7 @@ export class ReferralService {
          RETURNING round`,
         [c.id, outcome, amount, tenorMonths, rate, monthlyPayment, reasonCode, note, me.id],
       );
-      await this.event(q, c.id, me.id, "recommended", {
+      await this.events.write(q, c.id, me.id, "recommended", {
         round,
         outcome,
         amount,
@@ -315,7 +317,7 @@ export class ReferralService {
         [rec.id, decision[action], me.id, note],
       );
       if (!decided) throw notApprovable();
-      await this.event(q, c.id, me.id, `approval_${decision[action]}`, {
+      await this.events.write(q, c.id, me.id, `approval_${decision[action]}`, {
         round: rec.round,
         outcome: rec.outcome,
         amount: rec.amount,
@@ -384,19 +386,5 @@ export class ReferralService {
       [id, to, from],
     );
     if (!moved) throw refused();
-  }
-
-  private event(
-    q: EntityManager,
-    id: string,
-    actorId: string,
-    action: string,
-    detail: Record<string, unknown>,
-  ) {
-    return q.query(
-      `INSERT INTO application_events (application_id, actor_id, action, detail)
-       VALUES ($1, $2, $3, $4)`,
-      [id, actorId, action, JSON.stringify(detail)],
-    );
   }
 }

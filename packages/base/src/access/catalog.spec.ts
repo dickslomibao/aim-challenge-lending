@@ -24,6 +24,15 @@ describe("permission catalog", () => {
 });
 
 describe("seeded roles", () => {
+  it("give the Compliance / audit role audit.view and only view permissions; the admin too", () => {
+    expect(catalog.has("audit.view")).toBe(true);
+    const compliance = SEED_ROLES.find((r) => r.key === "complianceAuditor")!;
+    expect(compliance.permissions).toContain("audit.view");
+    expect(compliance.permissions.every((k) => k.endsWith(".view"))).toBe(true);
+    const admin = SEED_ROLES.find((r) => r.key === "tenantAdmin")!;
+    expect(admin.permissions).toContain("audit.view");
+  });
+
   it("only grant catalog permissions", () => {
     for (const role of SEED_ROLES)
       for (const key of role.permissions) expect(catalog.has(key)).toBe(true);

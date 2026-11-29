@@ -16,6 +16,7 @@ import { readCoreTimeoutMs, readESignTimeoutMs, withDeadline } from "../common/d
 import { ApplicationsService, type ApplicationDetail } from "./applications.service";
 import { disclosureHash, sameTerms, type Disclosure } from "./disclosure";
 import { OFFER_COLUMNS, OFFER_JOIN, offeredDisclosure, type OfferRow } from "./offer-terms";
+import { ApplicationEvents } from "./application-events";
 import { updateCount } from "./update-count";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +64,7 @@ export class BookingService {
     private readonly applications: ApplicationsService,
     @Inject(E_SIGNATURE) private readonly esign: ESignature,
     @Inject(CORE_LOAN_BOOKING) private readonly core: CoreLoanBooking,
+    private readonly events: ApplicationEvents,
   ) {}
 
   /**
@@ -141,12 +143,15 @@ export class BookingService {
     } catch (error) {
       if (!(error instanceof CoreUnavailableError)) throw error;
       this.log.warn(`E-signature unavailable (${error.reason}) for ${c.reference}.`);
-      await this.event(this.db.manager, c.id, sentBy, "signature_failed", {
-        reason: error.reason,
-        channel,
-        to,
-        automatic,
-      });
+      // Its own transaction: the failure and its audit event commit together.
+      await this.db.transaction((q) =>
+        this.events.write(q, c.id, sentBy, "signature_failed", {
+          reason: error.reason,
+          channel,
+          to,
+          automatic,
+        }),
+      );
       throw problems.unavailable(
         "esign_unavailable",
         "The e-signature service is unavailable. The offer stays approved; send it again later.",
@@ -173,8 +178,8 @@ export class BookingService {
       );
       // Two entries: it was sent (by the system on approval, or the officer on a retry), then the
       // borrower, who is not a staff user, signed it.
-      await this.event(q, c.id, sentBy, "sent_for_signature", { channel, to, automatic });
-      await this.event(q, c.id, null, "signed", {
+      await this.events.write(q, c.id, sentBy, "sent_for_signature", { channel, to, automatic });
+      await this.events.write(q, c.id, null, "signed", {
         envelopeId: signature.envelopeId,
         signerName: c.applicant_name,
       });
@@ -210,7 +215,7 @@ export class BookingService {
          VALUES ($1, 'requested', $2, $3)`,
         [c.id, raw, me.id],
       );
-      await this.event(q, c.id, me.id, "booking_requested", { disbursementAccount: raw });
+      await this.events.write(q, c.id, me.id, "booking_requested", { disbursementAccount: raw });
     });
     return this.applications.get(me.tenantId, c.id);
   }
@@ -287,7 +292,7 @@ export class BookingService {
             WHERE id = $1 AND status IN ('booking_requested', 'booking_failed')`,
           [c.id],
         );
-        await this.event(q, c.id, me.id, "booking_failed", {
+        await this.events.write(q, c.id, me.id, "booking_failed", {
           reason: error.reason,
           step: accountNumber ? "disbursement" : "account",
         });
@@ -311,7 +316,7 @@ export class BookingService {
       // A concurrent release with the same key already finished: nothing more to record.
       if (!done) return;
       await q.query(`UPDATE applications SET status = 'booked' WHERE id = $1`, [c.id]);
-      await this.event(q, c.id, me.id, "booked", {
+      await this.events.write(q, c.id, me.id, "booked", {
         accountNumber,
         disbursementReference: reference,
       });
@@ -368,19 +373,5 @@ export class BookingService {
       [id, to, from],
     );
     if (!moved) throw refused();
-  }
-
-  private event(
-    q: EntityManager,
-    id: string,
-    actorId: string | null,
-    action: string,
-    detail: Record<string, unknown>,
-  ) {
-    return q.query(
-      `INSERT INTO application_events (application_id, actor_id, action, detail)
-       VALUES ($1, $2, $3, $4)`,
-      [id, actorId, action, JSON.stringify(detail)],
-    );
   }
 }

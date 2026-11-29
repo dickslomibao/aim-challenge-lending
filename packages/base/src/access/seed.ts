@@ -13,6 +13,7 @@ export const SEED = {
     marco: "10000000-0000-4000-8000-000000000004",
     lara: "10000000-0000-4000-8000-000000000005",
     leo: "10000000-0000-4000-8000-000000000006",
+    diane: "10000000-0000-4000-8000-000000000007",
   },
   roles: {
     loanOfficer: "20000000-0000-4000-8000-000000000001",
@@ -20,6 +21,7 @@ export const SEED = {
     opsMaker: "20000000-0000-4000-8000-000000000003",
     opsChecker: "20000000-0000-4000-8000-000000000004",
     tenantAdmin: "20000000-0000-4000-8000-000000000005",
+    complianceAuditor: "20000000-0000-4000-8000-000000000006",
   },
 } as const;
 
@@ -69,6 +71,22 @@ export const SEED_ROLES = [
       "decisioning.view",
       "simulators.manage",
       "reports.view",
+      "audit.view",
+    ],
+  },
+  {
+    key: "complianceAuditor",
+    name: "Compliance / audit",
+    description: "Reads every screen and searches the audit log; changes nothing.",
+    permissions: [
+      "audit.view",
+      "application.view",
+      "users.view",
+      "roles.view",
+      "permissions.view",
+      "products.view",
+      "decisioning.view",
+      "reports.view",
     ],
   },
 ] as const;
@@ -114,6 +132,13 @@ const users = [
     name: "Leo Santiago",
     email: "leo.santiago@whitebank.test",
     role: "tenantAdmin",
+    limit: null,
+  },
+  {
+    id: SEED.users.diane,
+    name: "Diane Yu",
+    email: "diane.yu@whitebank.test",
+    role: "complianceAuditor",
     limit: null,
   },
 ] as const;

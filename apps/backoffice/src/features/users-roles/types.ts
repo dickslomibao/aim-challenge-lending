@@ -5,6 +5,7 @@ export const roleKeys = [
   "opsMaker",
   "opsChecker",
   "tenantAdmin",
+  "complianceAuditor",
 ] as const;
 export type RoleKey = (typeof roleKeys)[number];
 
@@ -43,6 +44,7 @@ export const permissionKeys = [
   "decisioning.view",
   "simulators.manage",
   "reports.view",
+  "audit.view",
 ] as const;
 export type PermissionKey = (typeof permissionKeys)[number];
 
@@ -54,6 +56,7 @@ export const permissionAreas = [
   "simulators",
   "access",
   "reports",
+  "audit",
 ] as const;
 export type PermissionArea = (typeof permissionAreas)[number];
 export type PermissionLevel = "view" | "manage";

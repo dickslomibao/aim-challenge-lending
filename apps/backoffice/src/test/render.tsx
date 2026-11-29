@@ -25,6 +25,7 @@ export const sessions = {
       "decisioning.view",
       "simulators.manage",
       "reports.view",
+      "audit.view",
     ],
   },
   viewer: {
@@ -64,6 +65,23 @@ export const sessions = {
     roleKey: "opsChecker",
     authorityLimit: null,
     permissions: ["application.view", "booking.check"],
+  },
+  diane: {
+    id: "u-diane",
+    name: "Diane Yu",
+    email: "diane.yu@whitebank.test",
+    roleKey: "complianceAuditor",
+    authorityLimit: null,
+    permissions: [
+      "audit.view",
+      "application.view",
+      "users.view",
+      "roles.view",
+      "permissions.view",
+      "products.view",
+      "decisioning.view",
+      "reports.view",
+    ],
   },
   ben: {
     id: "u-ben",

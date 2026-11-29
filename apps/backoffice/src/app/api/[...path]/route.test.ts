@@ -90,6 +90,11 @@ describe("/api proxy", () => {
     );
   });
 
+  it("forwards the audit-events area", async () => {
+    await GET(req("GET", "audit-events/verify"), ctx("audit-events", "verify"));
+    expect(upstream).toHaveBeenCalledWith("http://api.test/audit-events/verify", expect.anything());
+  });
+
   it("never proxies auth endpoints, so tokens cannot reach the browser", async () => {
     const res = await POST(
       req(

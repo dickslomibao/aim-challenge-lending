@@ -85,6 +85,20 @@ export const mockRoles: Role[] = [
       "decisioning.view",
       "simulators.manage",
       "reports.view",
+      "audit.view",
+    ],
+  },
+  {
+    key: "complianceAuditor",
+    permissions: [
+      "audit.view",
+      "application.view",
+      "users.view",
+      "roles.view",
+      "permissions.view",
+      "products.view",
+      "decisioning.view",
+      "reports.view",
     ],
   },
 ];
@@ -107,4 +121,5 @@ export const mockPermissions: Permission[] = [
   { key: "decisioning.view", area: "decisioning", level: "view" },
   { key: "simulators.manage", area: "simulators", level: "manage" },
   { key: "reports.view", area: "reports", level: "view" },
+  { key: "audit.view", area: "audit", level: "view" },
 ];

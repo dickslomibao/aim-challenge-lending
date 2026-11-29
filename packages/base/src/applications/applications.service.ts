@@ -25,6 +25,7 @@ import {
 import { loadDecisionRuleSet } from "../decisioning/decision-rule-set";
 import { type Disclosure } from "./disclosure";
 import { infoRequestsFrom, type InfoRequestView } from "./info-items";
+import { ApplicationEvents } from "./application-events";
 import { OFFER_COLUMNS, OFFER_JOIN, offeredDisclosure, type OfferRow } from "./offer-terms";
 import { checkLimits, checkShape, type ApplicationRequest } from "./validate";
 
@@ -330,6 +331,7 @@ export class ApplicationsService {
     @Inject(CREDIT_BUREAU) private readonly bureau: CreditBureau,
     @Inject(KYC_AML_CHECK) private readonly kycAml: KycAmlCheck,
     @Inject(CORE_CUSTOMER_PROFILE) private readonly core: CoreCustomerProfile,
+    private readonly events: ApplicationEvents,
   ) {}
 
   /** The bank's seeded applicants, by name. */
@@ -614,15 +616,11 @@ export class ApplicationsService {
         JSON.stringify(d.scoreLines),
       ],
     );
-    await q.query(
-      `INSERT INTO application_events (application_id, actor_id, action) VALUES ($1, $2, 'submitted')`,
-      [id, me.id],
-    );
-    await q.query(
-      `INSERT INTO application_events (application_id, actor_id, action, detail)
-       VALUES ($1, NULL, 'decided', $2)`,
-      [id, JSON.stringify({ outcome: d.outcome, reasonCodes: d.reasonCodes })],
-    );
+    await this.events.write(q, id, me.id, "submitted");
+    await this.events.write(q, id, null, "decided", {
+      outcome: d.outcome,
+      reasonCodes: d.reasonCodes,
+    });
     return id;
   }
 

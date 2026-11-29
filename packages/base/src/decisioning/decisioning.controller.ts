@@ -16,6 +16,7 @@ import {
 } from "@whitebank/core";
 import { IsIn } from "class-validator";
 
+import { AuditService } from "../audit/audit.service";
 import { DecisioningService } from "./decisioning.service";
 
 /** Read-only decision configuration (seeded rule set). */
@@ -47,7 +48,10 @@ export class SetModeDto {
 @ApiBearerAuth()
 @UseGuards(PermissionsGuard)
 export class SimulatedServicesController {
-  constructor(@Inject(SIMULATOR_CONTROL) private readonly simulators: SimulatorControl) {}
+  constructor(
+    @Inject(SIMULATOR_CONTROL) private readonly simulators: SimulatorControl,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @RequirePermission("simulators.manage")
@@ -57,9 +61,20 @@ export class SimulatedServicesController {
 
   @Patch(":key")
   @RequirePermission("simulators.manage")
-  setMode(@Param("key") key: string, @Body() dto: SetModeDto) {
+  async setMode(@CurrentUser() me: Principal, @Param("key") key: string, @Body() dto: SetModeDto) {
+    const before = this.simulators.list().find((s) => s.key === key)?.mode;
     const service = this.simulators.setMode(key, dto.mode);
     if (!service) throw problems.notFound("Simulated service");
+    // The switch is held in memory, so its audit event is written right after, in its own
+    // transaction (AGENTS.md › Audit log).
+    await this.audit.recordAlone({
+      tenantId: me.tenantId,
+      actorId: me.id,
+      category: "simulator",
+      action: "simulator.mode_changed",
+      entity: { type: "simulated_service", id: service.key, label: service.port },
+      detail: { before: { mode: before }, after: { mode: service.mode } },
+    });
     return service;
   }
 }

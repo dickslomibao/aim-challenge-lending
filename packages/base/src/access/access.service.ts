@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { InjectDataSource } from "@nestjs/typeorm";
 import {
@@ -11,6 +11,7 @@ import {
 import Decimal from "decimal.js";
 import { DataSource, EntityManager, IsNull, QueryFailedError } from "typeorm";
 
+import { AuditService, type AuditEntry } from "../audit/audit.service";
 import { MAX_AUTHORITY_LIMIT, P } from "./catalog";
 import type {
   InviteUserDto,
@@ -51,6 +52,7 @@ export class AccessService implements PrincipalResolver {
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     private readonly jwt: JwtService,
+    private readonly audit: AuditService,
   ) {}
 
   // ---- identity ---------------------------------------------------------------------------
@@ -65,10 +67,32 @@ export class AccessService implements PrincipalResolver {
       .getOne();
     // Hash anyway when the email is unknown, so timing does not reveal which part was wrong.
     const ok = await verifyPassword(password, user?.passwordHash ?? (await this.dummyHash()));
-    if (!user || !ok) throw problems.invalidCredentials();
-    if (user.status !== "active") throw problems.userInactive();
+    // Refusals for an existing account are audited; unknown emails have no bank to file them under.
+    const signIn = (
+      action: "sign_in.succeeded" | "sign_in.refused",
+      reason?: string,
+    ): AuditEntry => ({
+      tenantId: user!.tenantId,
+      actorId: user!.id,
+      category: "sign_in",
+      action,
+      entity: { type: "user", id: user!.id, label: user!.fullName },
+      detail: reason ? { reason } : {},
+    });
+    if (!user) throw problems.invalidCredentials();
+    if (!ok) {
+      this.recordRefusal(signIn("sign_in.refused", "wrong_password"));
+      throw problems.invalidCredentials();
+    }
+    if (user.status !== "active") {
+      this.recordRefusal(signIn("sign_in.refused", "inactive"));
+      throw problems.userInactive();
+    }
 
-    await this.db.getRepository(UserEntity).update(user.id, { lastSignInAt: new Date() });
+    await this.db.transaction(async (q) => {
+      await q.getRepository(UserEntity).update(user.id, { lastSignInAt: new Date() });
+      await this.audit.record(q, signIn("sign_in.succeeded"));
+    });
     const token = await this.jwt.signAsync({
       sub: user.id,
       tid: user.tenantId,
@@ -91,6 +115,20 @@ export class AccessService implements PrincipalResolver {
     } catch {
       return { status: "unknown" };
     }
+  }
+
+  private readonly log = new Logger(AccessService.name);
+
+  /**
+   * Records a refused sign-in without waiting for it: an unknown email writes nothing, so waiting
+   * would make refusals for real accounts slower and reveal which emails exist (ADR-003 R3). A
+   * refusal changes nothing else, so there is no transaction to share; a failed write is logged
+   * and the caller still gets the same 401.
+   */
+  private recordRefusal(entry: AuditEntry): void {
+    void this.audit.recordAlone(entry).catch((error: unknown) => {
+      this.log.warn(`Could not audit a refused sign-in: ${String(error)}`);
+    });
   }
 
   private dummy?: Promise<string>;
@@ -163,6 +201,7 @@ export class AccessService implements PrincipalResolver {
       "simulators",
       "access",
       "reports",
+      "audit",
     ];
     return rows
       .map(({ key, title, area, level, description }) => ({
@@ -199,10 +238,12 @@ export class AccessService implements PrincipalResolver {
         .getRepository(UserRoleEntity)
         .insert({ userId: user.id, roleId: role.id, assignedBy: actor.id });
       if (limit) await this.openLimit(tx, actor, user.id, limit);
+      const created = (await this.userRow(tx, user.id))!;
+      await this.recordUserChanges(tx, actor, null, created);
       // Notification (deferred, PRD LND-NTF-002): dispatch the invite email here, after the
       // transaction commits, through a NotificationSender port (packages/contracts) with a
       // simulated adapter. Not in the MVP: invited users sign in with the default password.
-      return toUserView((await this.userRow(tx, user.id))!);
+      return toUserView(created);
     });
   }
 
@@ -247,12 +288,60 @@ export class AccessService implements PrincipalResolver {
         await this.closeLimit(tx, id);
         if (limit) await this.openLimit(tx, actor, id, limit);
       }
-      return toUserView((await this.userRow(tx, id))!);
+      const updated = (await this.userRow(tx, id))!;
+      await this.recordUserChanges(tx, actor, current, updated);
+      return toUserView(updated);
     });
   }
 
   setStatus(actor: Principal, id: string, status: UserStatus): Promise<UserView> {
     return this.update(actor, id, { status });
+  }
+
+  /**
+   * Audits a user change (AGENTS.md › Audit log): `user.invited` for a new user, otherwise one
+   * event per changed field with its value before and after; nothing when nothing changed.
+   */
+  private async recordUserChanges(
+    tx: EntityManager,
+    actor: Principal,
+    before: UserRow | null,
+    after: UserRow,
+  ): Promise<void> {
+    const entity = { type: "user", id: after.id, label: after.full_name };
+    const write = (action: string, detail: Record<string, unknown>) =>
+      this.audit.record(tx, {
+        tenantId: actor.tenantId,
+        actorId: actor.id,
+        category: "user",
+        action,
+        entity,
+        detail,
+      });
+    if (!before) {
+      await write("user.invited", {
+        after: {
+          name: after.full_name,
+          email: after.email,
+          role: after.role_key,
+          limit: after.max_amount,
+        },
+      });
+      return;
+    }
+    const changes: [string, string, unknown, unknown][] = [
+      ["user.renamed", "name", before.full_name, after.full_name],
+      ["user.email_changed", "email", before.email, after.email],
+      ["user.role_changed", "role", before.role_key, after.role_key],
+      ["user.limit_changed", "limit", before.max_amount, after.max_amount],
+    ];
+    for (const [action, field, was, now] of changes)
+      if (was !== now) await write(action, { before: { [field]: was }, after: { [field]: now } });
+    if (before.status !== after.status)
+      await write(after.status === "inactive" ? "user.deactivated" : "user.reactivated", {
+        before: { status: before.status },
+        after: { status: after.status },
+      });
   }
 
   // ---- rules ------------------------------------------------------------------------------
