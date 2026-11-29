@@ -73,7 +73,12 @@ describe('Audit log (e2e)', () => {
     who: Who = 'diane',
   ) =>
     (await http().get('/audit-events').query(query).set(as(who)).expect(200))
-      .body as { events: AuditEventView[]; nextBefore: number | null };
+      .body as {
+      events: AuditEventView[];
+      page: number;
+      pageSize: number;
+      total: number;
+    };
 
   /** Refused sign-ins are written in the background: wait until the event is there. */
   const refusals = async (expected: number) => {
@@ -525,7 +530,7 @@ describe('Audit log (e2e)', () => {
       expect(log.every((e) => e.entity.id === SEED.users.ben)).toBe(true);
     });
 
-    it('Paging: 60 events come back as 50 and 10, none twice', async () => {
+    it('Paging: pages 1 and 2 of 60 events hold 50 and 10, none twice, each with total 60', async () => {
       const audit = app.get(AuditService);
       for (let i = 0; i < 60; i++)
         await audit.recordAlone({
@@ -537,16 +542,35 @@ describe('Audit log (e2e)', () => {
           detail: {},
         });
       const first = await events({ q: 'Paging' });
+      expect(first).toMatchObject({ page: 1, pageSize: 50, total: 60 });
       expect(first.events).toHaveLength(50);
-      expect(first.nextBefore).not.toBeNull();
-      const second = await events({
-        q: 'Paging',
-        before: String(first.nextBefore),
-      });
+      const second = await events({ q: 'Paging', page: '2', pageSize: '50' });
+      expect(second).toMatchObject({ page: 2, total: 60 });
       expect(second.events).toHaveLength(10);
-      expect(second.nextBefore).toBeNull();
+      // Smaller pages: 20 per page makes page 3 the last 20.
+      const third = await events({ q: 'Paging', page: '3', pageSize: '20' });
+      expect(third.events).toHaveLength(20);
       const seqs = [...first.events, ...second.events].map((e) => e.seq);
       expect(new Set(seqs).size).toBe(60);
+    });
+
+    it('Invalid paging: page 0 is page_invalid, 25 per page is page_size_invalid', async () => {
+      const zero = await http()
+        .get('/audit-events')
+        .query({ page: '0' })
+        .set(as('diane'))
+        .expect(400);
+      expect(zero.body.errors).toEqual([
+        { field: 'page', code: 'page_invalid' },
+      ]);
+      const size = await http()
+        .get('/audit-events')
+        .query({ pageSize: '25' })
+        .set(as('diane'))
+        .expect(400);
+      expect(size.body.errors).toEqual([
+        { field: 'pageSize', code: 'page_size_invalid' },
+      ]);
     });
 
     it('filters by date in Manila time', async () => {
@@ -574,7 +598,7 @@ describe('Audit log (e2e)', () => {
           category: 'nope',
           from: '2026-13-40',
           to: '2026-02-30',
-          before: 'abc',
+          page: 'abc',
         })
         .set(as('diane'))
         .expect(400);
@@ -584,7 +608,7 @@ describe('Audit log (e2e)', () => {
         { field: 'from', code: 'date_invalid' },
         // A day that does not exist is a field error too, never a 500 from the database.
         { field: 'to', code: 'date_invalid' },
-        { field: 'before', code: 'cursor_invalid' },
+        { field: 'page', code: 'page_invalid' },
       ]);
     });
 

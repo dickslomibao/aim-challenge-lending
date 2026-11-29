@@ -1,18 +1,22 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
 
 import { auditKeys, auditPath, toAuditPage, type AuditPageDto } from "./api";
-import type { AuditFilters, ChainStatus } from "./types";
+import { AUDIT_PAGE_SIZE, type AuditFilters, type ChainStatus } from "./types";
 
 /** Browser-side queries through the /api proxy. Same keys the page prefetches with. */
-export const auditEventsQuery = (filters: AuditFilters) =>
-  infiniteQueryOptions({
-    queryKey: auditKeys.list(filters),
-    queryFn: async ({ pageParam }) =>
-      toAuditPage(await apiClient<AuditPageDto>(auditPath(filters, pageParam))),
-    initialPageParam: null as number | null,
-    getNextPageParam: (last) => last.nextBefore,
+export const auditEventsQuery = (
+  filters: AuditFilters,
+  page = 1,
+  pageSize: number = AUDIT_PAGE_SIZE,
+) =>
+  queryOptions({
+    queryKey: auditKeys.list(filters, page, pageSize),
+    queryFn: async () =>
+      toAuditPage(await apiClient<AuditPageDto>(auditPath(filters, page, pageSize))),
+    // Keep the page on screen while the next one loads.
+    placeholderData: keepPreviousData,
   });
 
 export const auditChainQuery = queryOptions({

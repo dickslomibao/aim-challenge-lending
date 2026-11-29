@@ -1,7 +1,18 @@
 import { ApiBearerAuth } from "@nestjs/swagger";
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
 import { CurrentUser, PermissionsGuard, RequirePermission, type Principal } from "@whitebank/core";
 
+import { wantsPage } from "../common/paging";
 import { AccessService } from "./access.service";
 import { P } from "./catalog";
 import { InviteUserDto, SetStatusDto, UpdateUserDto } from "./dto/user.dto";
@@ -21,8 +32,11 @@ export class AccessController {
 
   @Get("users")
   @RequirePermission(P.usersView)
-  users(@CurrentUser() me: Principal) {
-    return this.access.listUsers(me.tenantId);
+  /** With `page` or `pageSize`: one page with the total (q, role, status); without: every user. */
+  users(@CurrentUser() me: Principal, @Query() query: Record<string, unknown>) {
+    return wantsPage(query)
+      ? this.access.listUsersPage(me.tenantId, query)
+      : this.access.listUsers(me.tenantId);
   }
 
   @Post("users")

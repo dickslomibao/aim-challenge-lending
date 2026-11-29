@@ -13,6 +13,7 @@ import { ApiBearerAuth, ApiBody, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { CurrentUser, PermissionsGuard, RequirePermission, type Principal } from "@whitebank/core";
 import type { Response } from "express";
 
+import { wantsPage } from "../common/paging";
 import { ApplicationsService } from "./applications.service";
 import { BookingService } from "./booking.service";
 import { ReferralService } from "./referral.service";
@@ -89,8 +90,18 @@ export class ApplicationsController {
     required: false,
     description: "Comma-separated statuses, e.g. signed,booking_requested",
   })
-  list(@CurrentUser() me: Principal, @Query("status") status?: unknown) {
-    return this.applications.list(me.tenantId, status);
+  @ApiQuery({ name: "page", required: false, description: "Paged form: from 1" })
+  @ApiQuery({ name: "pageSize", required: false, description: "Paged form: 10, 20, 30 or 50" })
+  @ApiQuery({ name: "q", required: false, description: "Paged form: reference or applicant" })
+  @ApiQuery({ name: "product", required: false, description: "Paged form: product code" })
+  @ApiQuery({ name: "from", required: false, description: "Paged form: YYYY-MM-DD (Manila)" })
+  @ApiQuery({ name: "to", required: false, description: "Paged form: YYYY-MM-DD (Manila)" })
+  @ApiQuery({ name: "limit", required: false, description: "Paged form: within or above" })
+  /** With `page` or `pageSize`: one page with the total; without: the full list (Dashboard). */
+  list(@CurrentUser() me: Principal, @Query() query: Record<string, unknown>) {
+    return wantsPage(query)
+      ? this.applications.listPage(me, query)
+      : this.applications.list(me.tenantId, query.status);
   }
 
   /** Reason codes for the recommendation form. Declared before `:id`. */

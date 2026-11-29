@@ -1,4 +1,7 @@
+import { toSearchParams, type ListView } from "@/lib/table/list-view";
+
 import {
+  closingLists,
   decisionSources,
   historyActions,
   type Agreement,
@@ -6,6 +9,7 @@ import {
   type ApplicationDetail,
   type ApplicationSummary,
   type Booking,
+  type ClosingList,
   type DecisionOutcome,
   type DecisionSource,
   type Disclosure,
@@ -83,9 +87,34 @@ export type ApplicationDetailDto = Omit<
 };
 
 /** One query-key factory for the feature (ADR-002 R3). */
+/** The filters each list keeps in the URL (spec "View in the URL"). */
+export const applicationFilters = ["status", "product", "from", "to"] as const;
+export const closingFilters = ["status", "limit", "from", "to"] as const;
+export type ApplicationsView = ListView<(typeof applicationFilters)[number]>;
+export type ClosingView = ListView<(typeof closingFilters)[number]>;
+
+/** One page of the list from the API's paged form. */
+export type ApplicationsPageDto = {
+  items: ApplicationSummaryDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** `/applications?…` for a list view; page and page size are always sent (the paged form). */
+export const applicationsPagePath = (view: ApplicationsView) =>
+  `/applications?${toSearchParams({ ...view }).toString()}`;
+
+/** A closing list's view: its own statuses unless the status filter narrows them. */
+export const closingPagePath = (list: ClosingList, view: ClosingView) =>
+  `/applications?${toSearchParams({ ...view, status: view.status || closingLists[list].join(",") }).toString()}`;
+
 export const applicationsKeys = {
   all: ["applications"] as const,
   list: () => [...applicationsKeys.all, "list"] as const,
+  page: (view: ApplicationsView) => [...applicationsKeys.all, "page", view] as const,
+  closingPage: (list: ClosingList, view: ClosingView) =>
+    [...applicationsKeys.all, "closing", list, view] as const,
   detail: (id: string) => [...applicationsKeys.all, "detail", id] as const,
   closing: (list: string) => [...applicationsKeys.all, "closing", list] as const,
   nextSteps: () => [...applicationsKeys.all, "next-steps"] as const,

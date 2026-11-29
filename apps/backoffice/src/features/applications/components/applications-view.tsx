@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { PlusIcon } from "lucide-react";
@@ -18,16 +18,27 @@ import {
   TableRow,
 } from "@whitebank/ui/components/table";
 
+import { DataTablePagination } from "@/components/data-table-pagination";
 import { PageHeader } from "@/components/page-header";
+import { productsQuery } from "@/features/products/queries";
+import {
+  ALL,
+  DateRangeFilter,
+  EmptyRow,
+  FilterSelect,
+  NoMatchesRow,
+  TableToolbar,
+} from "@/components/table-toolbar";
 import { usePeso } from "@/lib/money/format";
 import { useCan } from "@/lib/session/provider";
+import { useListParams } from "@/lib/table/use-list-params";
 
-import { applicationsQuery } from "../queries";
-import type { ApplicationSummary } from "../types";
+import { applicationFilters, type ApplicationsPageDto } from "../api";
+import { applicationsPageQuery } from "../queries";
 import { LoadError, NoAccess } from "./access-states";
 import { useNewApplication } from "./new-application-provider";
-import { shownTerms } from "../types";
-import { StatusBadge } from "./status-badge";
+import { applicationStatuses, shownTerms } from "../types";
+import { StatusBadge, statusColor } from "./status-badge";
 
 /**
  * My work › Applications: newest first; each row opens the application. New application opens
@@ -38,11 +49,16 @@ export function ApplicationsView({ openNew = false }: { openNew?: boolean }) {
   const canView = useCan("application.view");
   const openNewApplication = useNewApplication();
   const router = useRouter();
-  // Old links (/applications/new → ?new=1): open the shared sheet once, then drop the parameter.
+  // Old links (/applications/new → ?new=1): open the shared sheet once, then drop that parameter
+  // only, keeping the list's view in the URL.
+  const searchParams = useSearchParams();
   useEffect(() => {
     if (!openNew || !openNewApplication) return;
     openNewApplication();
-    router.replace("/applications");
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete("new");
+    router.replace(rest.size ? `/applications?${rest.toString()}` : "/applications");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening, with the params then
   }, [openNew, openNewApplication, router]);
 
   return (
@@ -65,28 +81,65 @@ export function ApplicationsView({ openNew = false }: { openNew?: boolean }) {
 }
 
 function ApplicationsContent() {
-  const t = useTranslations("applications");
-  const applications = useQuery(applicationsQuery);
+  // The view (search, filters, dates, page) lives in the URL; the server pages and filters.
+  const list = useListParams(applicationFilters);
+  const page = useQuery(applicationsPageQuery(list.view));
 
-  if (applications.isError) return <LoadError onRetry={() => applications.refetch()} />;
-  if (!applications.data) return <Skeleton className="h-64 w-full" aria-busy />;
-  if (!applications.data.length)
-    return (
-      <p className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground">
-        {t("empty")}
-      </p>
-    );
-  return <ApplicationsTable applications={applications.data} />;
+  if (page.isError) return <LoadError onRetry={() => page.refetch()} />;
+  if (!page.data) return <Skeleton className="h-64 w-full" aria-busy />;
+  // The table, search and pagination show even when there are no applications yet.
+  return <ApplicationsTable data={page.data} list={list} />;
 }
 
-function ApplicationsTable({ applications }: { applications: ApplicationSummary[] }) {
+function ApplicationsTable({
+  data,
+  list,
+}: {
+  data: ApplicationsPageDto;
+  list: ReturnType<typeof useListParams<(typeof applicationFilters)[number]>>;
+}) {
   const t = useTranslations("applications");
   const peso = usePeso();
   const format = useFormatter();
   const router = useRouter();
+  const { view } = list;
+  // Product names for the filter (users who can read products).
+  const products = useQuery({ ...productsQuery, enabled: useCan("products.view") });
+  const applications = data.items;
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <TableToolbar
+        search={list.search}
+        onSearchChange={list.setSearch}
+        placeholder={t("searchPlaceholder")}
+        active={list.active}
+        onClear={list.clear}
+      >
+        <FilterSelect
+          label={t("columns.status")}
+          value={view.status || ALL}
+          onChange={(v) => list.setFilter("status", v)}
+          options={applicationStatuses.map((s) => ({
+            value: s,
+            label: t(`status.${s}`),
+            dot: statusColor(s),
+          }))}
+        />
+        {products.data ? (
+          <FilterSelect
+            label={t("columns.product")}
+            value={view.product || ALL}
+            onChange={(v) => list.setFilter("product", v)}
+            options={products.data.map((p) => ({ value: p.code, label: p.name }))}
+          />
+        ) : null}
+        <DateRangeFilter
+          from={view.from}
+          to={view.to}
+          onChange={(range) => list.setFilters(range)}
+        />
+      </TableToolbar>
       <Table>
         <TableHeader>
           <TableRow>
@@ -100,6 +153,13 @@ function ApplicationsTable({ applications }: { applications: ApplicationSummary[
           </TableRow>
         </TableHeader>
         <TableBody>
+          {applications.length === 0 ? (
+            list.active ? (
+              <NoMatchesRow colSpan={7} onClear={list.clear} />
+            ) : (
+              <EmptyRow colSpan={7}>{t("empty")}</EmptyRow>
+            )
+          ) : null}
           {applications.map((a) => (
             <TableRow
               key={a.id}
@@ -140,6 +200,13 @@ function ApplicationsTable({ applications }: { applications: ApplicationSummary[
           ))}
         </TableBody>
       </Table>
+      <DataTablePagination
+        page={view.page}
+        pageSize={view.pageSize}
+        total={data.total}
+        onPageChange={list.setPage}
+        onPageSizeChange={list.setPageSize}
+      />
     </div>
   );
 }

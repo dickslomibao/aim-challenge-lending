@@ -16,17 +16,28 @@ import {
   TableRow,
 } from "@whitebank/ui/components/table";
 
+import { DataTablePagination } from "@/components/data-table-pagination";
 import { PageHeader } from "@/components/page-header";
+import {
+  ALL,
+  DateRangeFilter,
+  EmptyRow,
+  FilterSelect,
+  NoMatchesRow,
+  TableToolbar,
+} from "@/components/table-toolbar";
 import { usePeso } from "@/lib/money/format";
 import { compareAmounts } from "@/lib/money/money";
 import { useCan, useSession } from "@/lib/session/provider";
+import { useListParams } from "@/lib/table/use-list-params";
 
-import { closingQuery } from "../queries";
+import { closingFilters, type ApplicationsPageDto } from "../api";
+import { closingPageQuery } from "../queries";
 import type { ApplicationSummary, ClosingList } from "../types";
 import { LoadError, NoAccess } from "./access-states";
-import { shownTerms } from "../types";
+import { closingLists, shownTerms } from "../types";
 import { RevealAccount } from "./step-parts";
-import { StatusBadge } from "./status-badge";
+import { StatusBadge, statusColor } from "./status-badge";
 
 type Column = {
   key: string;
@@ -52,18 +63,23 @@ export function ClosingView({ list }: { list: ClosingList }) {
 
 function ClosingContent({ list }: { list: ClosingList }) {
   const t = useTranslations(`closing.${list}`);
-  const rows = useQuery(closingQuery(list));
+  // The view (search, filters, dates, page) lives in the URL; the server pages and filters.
+  const params = useListParams(closingFilters);
+  const page = useQuery(closingPageQuery(list, params.view));
   const columns = useColumns(list);
 
-  if (rows.isError) return <LoadError onRetry={() => rows.refetch()} />;
-  if (!rows.data) return <Skeleton className="h-64 w-full" aria-busy />;
-  if (!rows.data.length)
-    return (
-      <p className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground">
-        {t("empty")}
-      </p>
-    );
-  return <ClosingTable rows={rows.data} columns={columns} />;
+  if (page.isError) return <LoadError onRetry={() => page.refetch()} />;
+  if (!page.data) return <Skeleton className="h-64 w-full" aria-busy />;
+  // The table, search and pagination show even when the list is empty.
+  return (
+    <ClosingTable
+      data={page.data}
+      params={params}
+      columns={columns}
+      list={list}
+      empty={t("empty")}
+    />
+  );
 }
 
 function useColumns(list: ClosingList): Column[] {
@@ -213,12 +229,68 @@ function useColumns(list: ClosingList): Column[] {
   ];
 }
 
-function ClosingTable({ rows, columns }: { rows: ApplicationSummary[]; columns: Column[] }) {
+function ClosingTable({
+  data,
+  params,
+  columns,
+  list,
+  empty,
+}: {
+  data: ApplicationsPageDto;
+  params: ReturnType<typeof useListParams<(typeof closingFilters)[number]>>;
+  columns: Column[];
+  list: ClosingList;
+  /** The list's own "nothing here" message, shown when it has no cases at all. */
+  empty: string;
+}) {
   const t = useTranslations("closing");
   const ta = useTranslations("applications");
   const router = useRouter();
+  const limit = useSession()?.authorityLimit ?? null;
+  const { view } = params;
+  // Status only where the list holds more than one; the limit filter on Approvals, for approvers
+  // with a limit (the server compares with the caller's current limit).
+  const statuses: readonly string[] = closingLists[list];
+  const limitFilter = list === "approvals" && limit !== null;
+  const rows = data.items;
   return (
     <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
+      <TableToolbar
+        search={params.search}
+        onSearchChange={params.setSearch}
+        placeholder={ta("searchPlaceholder")}
+        active={params.active}
+        onClear={params.clear}
+      >
+        {statuses.length > 1 ? (
+          <FilterSelect
+            label={ta("columns.status")}
+            value={view.status || ALL}
+            onChange={(v) => params.setFilter("status", v)}
+            options={statuses.map((s) => ({
+              value: s,
+              label: ta(`status.${s as "signed"}`),
+              dot: statusColor(s as "signed"),
+            }))}
+          />
+        ) : null}
+        {limitFilter ? (
+          <FilterSelect
+            label={t("columns.withinLimit")}
+            value={view.limit || ALL}
+            onChange={(v) => params.setFilter("limit", v)}
+            options={[
+              { value: "within", label: t("limit.within") },
+              { value: "above", label: t("limit.above") },
+            ]}
+          />
+        ) : null}
+        <DateRangeFilter
+          from={view.from}
+          to={view.to}
+          onChange={(range) => params.setFilters(range)}
+        />
+      </TableToolbar>
       <Table>
         <TableHeader>
           <TableRow>
@@ -236,6 +308,13 @@ function ClosingTable({ rows, columns }: { rows: ApplicationSummary[]; columns: 
           </TableRow>
         </TableHeader>
         <TableBody>
+          {rows.length === 0 ? (
+            params.active ? (
+              <NoMatchesRow colSpan={columns.length + 1} onClear={params.clear} />
+            ) : (
+              <EmptyRow colSpan={columns.length + 1}>{empty}</EmptyRow>
+            )
+          ) : null}
           {rows.map((a) => (
             <TableRow
               key={a.id}
@@ -269,6 +348,13 @@ function ClosingTable({ rows, columns }: { rows: ApplicationSummary[]; columns: 
           ))}
         </TableBody>
       </Table>
+      <DataTablePagination
+        page={view.page}
+        pageSize={view.pageSize}
+        total={data.total}
+        onPageChange={params.setPage}
+        onPageSizeChange={params.setPageSize}
+      />
     </div>
   );
 }

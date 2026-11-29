@@ -88,7 +88,9 @@ const auditPage = {
     entity: { type: "application", id: "app-joel", label: "APP-1035" },
     detail: {},
   })),
-  nextBefore: null,
+  page: 1,
+  pageSize: 50,
+  total: 5,
 };
 
 const user = (name: string, roleKey: string, status = "active") => ({

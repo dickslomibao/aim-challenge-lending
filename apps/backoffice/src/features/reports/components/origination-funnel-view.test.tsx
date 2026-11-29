@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../../messages/en.json";
 import type { Session } from "@/lib/session/types";
 import { renderWithProviders, sessions } from "../../../test/render";
 import type { OriginationFunnel, StalledCase } from "../types";
 import { OriginationFunnelView } from "./origination-funnel-view";
+import { navigation } from "@/test/navigation";
+
+vi.mock("next/navigation", () => import("@/test/navigation").then((m) => m.navigationModule));
 
 const m = messages.reports.funnel;
 const period = { from: "2026-10-31", to: "2026-11-29" };
@@ -106,6 +109,7 @@ function install(body: OriginationFunnel, cases: StalledCase[] = mariaWaiting) {
 const open = (session: Session = sessions.rina) =>
   renderWithProviders(<OriginationFunnelView initialPeriod={period} />, { session });
 
+beforeEach(() => navigation.reset("/reports/origination-funnel"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Reports › Origination funnel", () => {
@@ -193,6 +197,11 @@ describe("Reports › Origination funnel", () => {
     expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain(
       "/api/reports/origination-funnel/cases?stage=not_booked&from=2026-10-31&to=2026-11-29",
     );
+    // The list has search and the pagination bar.
+    expect(screen.getByTestId("pagination-range")).toHaveTextContent("1–1 of 1");
+    await user.type(screen.getByRole("searchbox", { name: messages.table.search }), "nobody");
+    expect(await screen.findByTestId("no-matches")).toBeInTheDocument();
+    expect(navigation.query()).toBe("cases_q=nobody");
     // Steps with no cases are not clickable.
     expect(
       within(screen.getByTestId("stall-awaiting_review")).queryByRole("button"),

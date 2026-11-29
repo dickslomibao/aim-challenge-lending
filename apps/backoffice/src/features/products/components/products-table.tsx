@@ -14,7 +14,11 @@ import {
   TableRow,
 } from "@whitebank/ui/components/table";
 
+import { DataTablePagination } from "@/components/data-table-pagination";
+import { NoMatchesRow, TableToolbar } from "@/components/table-toolbar";
 import { usePeso } from "@/lib/money/format";
+import { useListParams } from "@/lib/table/use-list-params";
+import { matchesSearch, pageOf } from "@/lib/table/use-paged";
 
 import type { LoanProduct } from "../types";
 
@@ -23,9 +27,21 @@ export function ProductsTable({ products }: { products: LoanProduct[] }) {
   const t = useTranslations("products");
   const peso = usePeso();
   const router = useRouter();
+  // Search and page live in the URL; one product today, so the rows page in the browser.
+  const params = useListParams([] as const);
+  const { view } = params;
+  const filtered = products.filter((p) => matchesSearch(view.q, p.code, p.name));
+  const paged = pageOf(filtered, view.page, view.pageSize);
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <TableToolbar
+        search={params.search}
+        onSearchChange={params.setSearch}
+        placeholder={t("searchPlaceholder")}
+        active={params.active}
+        onClear={params.clear}
+      />
       <Table>
         <TableHeader>
           <TableRow>
@@ -38,7 +54,8 @@ export function ProductsTable({ products }: { products: LoanProduct[] }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {products.map((p) => (
+          {paged.rows.length === 0 ? <NoMatchesRow colSpan={6} onClear={params.clear} /> : null}
+          {paged.rows.map((p) => (
             <TableRow
               key={p.code}
               data-testid={`product-row-${p.code}`}
@@ -104,6 +121,13 @@ export function ProductsTable({ products }: { products: LoanProduct[] }) {
           ))}
         </TableBody>
       </Table>
+      <DataTablePagination
+        page={paged.page}
+        pageSize={view.pageSize}
+        total={paged.total}
+        onPageChange={params.setPage}
+        onPageSizeChange={params.setPageSize}
+      />
     </div>
   );
 }

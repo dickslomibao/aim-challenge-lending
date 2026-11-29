@@ -7,10 +7,12 @@ import messages from "../../../../messages/en.json";
 import { renderWithProviders, sessions } from "../../../test/render";
 import { mockPermissions, mockRoles, mockUsers } from "../mock-data";
 import { installFakeApi } from "../test-api";
+import { navigation } from "@/test/navigation";
 import { UsersRolesView } from "./users-roles-view";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("next/navigation", () => import("@/test/navigation").then((m) => m.navigationModule));
 
 const m = messages.usersRoles;
 let api: ReturnType<typeof installFakeApi>;
@@ -25,6 +27,7 @@ async function setup(session = sessions.leo) {
 const rows = () => screen.getAllByTestId(/^user-row-/);
 
 beforeEach(() => {
+  navigation.reset("/configuration/users-roles");
   api = installFakeApi();
   Object.values(toast).forEach((fn) => fn.mockClear());
 });
@@ -79,23 +82,26 @@ describe("Users list", () => {
 
   it("searches by name or email", async () => {
     const user = await setup();
-    await user.type(screen.getByRole("searchbox", { name: m.users.searchLabel }), "rina");
-    expect(rows()).toHaveLength(1);
+    await user.type(screen.getByRole("searchbox", { name: messages.table.search }), "rina");
+    // The search is sent once typing stops, and kept in the URL.
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(navigation.query()).toBe("q=rina");
   });
 
   it("filters by role", async () => {
     const user = await setup();
-    await user.click(screen.getByRole("combobox", { name: m.users.roleFilterLabel }));
+    await user.click(screen.getByRole("combobox", { name: m.users.columns.role }));
     await user.click(await screen.findByRole("option", { name: m.roles.approver.name }));
     expect(rows().map((row) => row.dataset.testid)).toEqual(["user-row-u-ben", "user-row-u-rina"]);
   });
 
   it("shows an empty state and clears the filters", async () => {
     const user = await setup();
-    await user.type(screen.getByRole("searchbox", { name: m.users.searchLabel }), "nobody-here");
-    expect(screen.getByText(m.users.empty.title)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: m.users.empty.clear }));
-    expect(rows()).toHaveLength(mockUsers.length);
+    await user.type(screen.getByRole("searchbox", { name: messages.table.search }), "nobody-here");
+    expect(await screen.findByText(m.users.empty.title)).toBeInTheDocument();
+    // The toolbar and the empty state both offer Clear filters; either clears.
+    await user.click(screen.getAllByRole("button", { name: m.users.empty.clear })[0]!);
+    await waitFor(() => expect(rows()).toHaveLength(mockUsers.length));
   });
 });
 

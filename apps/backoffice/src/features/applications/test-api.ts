@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 
+import { isPaged, pagedApplications } from "./test-paging";
+
 import { mockProductDtos } from "../products/mock-data";
 import { mariaApproved, mockApplicants, mockApplicationDtos, mockSummaries } from "./mock-data";
 
@@ -31,6 +33,10 @@ export function installFakeApplicationsApi({
       return json(201, mariaApproved);
     }
     if (path === "/applications") return json(200, mockSummaries);
+    // The paged form (the lists): filtered and paged like the API.
+    const url = new URL(path, "http://test");
+    if (url.pathname === "/applications" && isPaged(url))
+      return json(200, pagedApplications(mockSummaries, url));
     if (path === "/applicants") return json(200, mockApplicants);
     if (path === "/products") return json(200, mockProductDtos);
     const id = /^\/applications\/([^/]+)$/.exec(path)?.[1];

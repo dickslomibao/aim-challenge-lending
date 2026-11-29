@@ -1,16 +1,20 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
 
 import {
   applicationsKeys,
+  applicationsPagePath,
+  closingPagePath,
   toApplicationDetail,
   type ApplicantDto,
   type ApplicationDetailDto,
+  type ApplicationsPageDto,
+  type ApplicationsView,
   type ApplicationSummaryDto,
+  type ClosingView,
 } from "./api";
 import {
-  closingLists,
   type ClosingList,
   type NextStepCounts,
   type RepaymentSchedule,
@@ -25,6 +29,23 @@ export const applicationsQuery = queryOptions({
   queryFn: () => apiClient<ApplicationSummaryDto[]>("/applications"),
 });
 
+/** One page of Applications for the view in the URL (spec "Server paging"). */
+export const applicationsPageQuery = (view: ApplicationsView) =>
+  queryOptions({
+    queryKey: applicationsKeys.page(view),
+    queryFn: () => apiClient<ApplicationsPageDto>(applicationsPagePath(view)),
+    // Keep the rows on screen while the next page loads.
+    placeholderData: keepPreviousData,
+  });
+
+/** One page of a closing list (queues, approvals, booking, disbursements, exceptions). */
+export const closingPageQuery = (list: ClosingList, view: ClosingView) =>
+  queryOptions({
+    queryKey: applicationsKeys.closingPage(list, view),
+    queryFn: () => apiClient<ApplicationsPageDto>(closingPagePath(list, view)),
+    placeholderData: keepPreviousData,
+  });
+
 export const applicationQuery = (id: string) =>
   queryOptions({
     queryKey: applicationsKeys.detail(id),
@@ -38,13 +59,6 @@ export const applicantsQuery = queryOptions({
   queryKey: applicationsKeys.applicants(),
   queryFn: () => apiClient<ApplicantDto[]>("/applicants"),
 });
-
-export const closingQuery = (list: ClosingList) =>
-  queryOptions({
-    queryKey: applicationsKeys.closing(list),
-    queryFn: () =>
-      apiClient<ApplicationSummaryDto[]>(`/applications?status=${closingLists[list].join(",")}`),
-  });
 
 /**
  * Sidebar counts. Under the `applications` keys, so every step mutation refreshes them; also

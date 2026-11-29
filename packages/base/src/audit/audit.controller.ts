@@ -22,11 +22,8 @@ export class AuditController {
   @ApiQuery({ name: "q", required: false, description: "Text in the actor, record or action" })
   @ApiQuery({ name: "from", required: false, description: "YYYY-MM-DD, inclusive (Manila time)" })
   @ApiQuery({ name: "to", required: false, description: "YYYY-MM-DD, inclusive (Manila time)" })
-  @ApiQuery({
-    name: "before",
-    required: false,
-    description: "Cursor: the previous page's nextBefore",
-  })
+  @ApiQuery({ name: "page", required: false, description: "From 1 (default 1)" })
+  @ApiQuery({ name: "pageSize", required: false, description: "10, 20, 30 or 50 (default 50)" })
   list(@CurrentUser() me: Principal, @Query() query: Record<string, unknown>) {
     return this.audit.list(me, query);
   }

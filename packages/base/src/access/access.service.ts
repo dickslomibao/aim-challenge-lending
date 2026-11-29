@@ -12,6 +12,7 @@ import Decimal from "decimal.js";
 import { DataSource, EntityManager, IsNull, QueryFailedError } from "typeorm";
 
 import { AuditService, type AuditEntry } from "../audit/audit.service";
+import { likePattern, readPaging, type PageOf } from "../common/paging";
 import { MAX_AUTHORITY_LIMIT, P } from "./catalog";
 import type {
   InviteUserDto,
@@ -171,6 +172,44 @@ export class AccessService implements PrincipalResolver {
       [tenantId],
     );
     return rows.map(toUserView);
+  }
+
+  /**
+   * One page of the bank's users with the total (spec "Paged users list"): by text in the name or
+   * email, role and status.
+   */
+  async listUsersPage(tenantId: string, query: Record<string, unknown>): Promise<PageOf<UserView>> {
+    const errors: ProblemFieldError[] = [];
+    const text = (key: string) => {
+      const v = query[key];
+      return typeof v === "string" && v.trim() !== "" ? v.trim() : null;
+    };
+    const search = text("q");
+    if (search && search.length > 100) errors.push({ field: "q", code: "search_too_long" });
+    const role = text("role");
+    if (role && !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(role))
+      errors.push({ field: "role", code: "role_invalid" });
+    const status = text("status");
+    if (status && status !== "active" && status !== "inactive")
+      errors.push({ field: "status", code: "status_invalid" });
+    const { page, pageSize } = readPaging(query, 10, errors);
+    if (errors.length) throw problems.validation(errors);
+    const filter = `WHERE u.tenant_id = $1
+        AND ($2::text IS NULL OR u.full_name ILIKE $2 OR u.email ILIKE $2)
+        AND ($3::text IS NULL OR r.key = $3)
+        AND ($4::text IS NULL OR u.status = $4)`;
+    const params = [tenantId, search ? likePattern(search) : null, role, status];
+    const [rows, [{ total }]] = await Promise.all([
+      this.db.query<UserRow[]>(
+        `${this.userSelect} ${filter} ORDER BY u.created_at, u.full_name LIMIT $5 OFFSET $6`,
+        [...params, pageSize, (page - 1) * pageSize],
+      ),
+      this.db.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM (${this.userSelect} ${filter}) x`,
+        params,
+      ),
+    ]);
+    return { items: rows.map(toUserView), total, page, pageSize };
   }
 
   async listRoles(tenantId: string): Promise<RoleView[]> {

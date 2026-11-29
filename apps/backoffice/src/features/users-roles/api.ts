@@ -1,3 +1,5 @@
+import { toSearchParams, type ListView } from "@/lib/table/list-view";
+
 import type { Permission, Role, RoleKey, StaffUser, UserStatus } from "./types";
 
 /** Shapes returned by the API (packages/base access DTOs). Amounts are decimal strings. */
@@ -25,9 +27,18 @@ export type PermissionDto = {
 };
 
 /** One query-key factory for the feature (ADR-002 R3). */
+/** The users list's filters kept in the URL (spec "View in the URL"). */
+export const userFilterKeys = ["role", "status"] as const;
+export type UsersView = ListView<(typeof userFilterKeys)[number]>;
+export type UsersPageDto = { items: UserDto[]; total: number; page: number; pageSize: number };
+/** `/users?…` for the view; page and page size are always sent (the paged form). */
+export const usersPagePath = (view: UsersView) =>
+  `/users?${toSearchParams({ ...view }).toString()}`;
+
 export const usersRolesKeys = {
   all: ["users-roles"] as const,
   users: () => [...usersRolesKeys.all, "users"] as const,
+  usersPage: (view: UsersView) => [...usersRolesKeys.all, "users", "page", view] as const,
   roles: () => [...usersRolesKeys.all, "roles"] as const,
   permissions: () => [...usersRolesKeys.all, "permissions"] as const,
 };

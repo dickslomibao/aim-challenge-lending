@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,9 +7,9 @@ import messages from "../../../../messages/en.json";
 import { renderWithProviders, sessions } from "../../../test/render";
 import { installFakeProductsApi } from "../test-api";
 import { ProductsView } from "./products-view";
+import { navigation } from "@/test/navigation";
 
-const router = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => import("@/test/navigation").then((m) => m.navigationModule));
 
 const m = messages.products;
 
@@ -18,7 +18,7 @@ async function setup() {
   await screen.findByTestId("product-row-PL");
 }
 
-beforeEach(() => router.push.mockClear());
+beforeEach(() => navigation.reset("/configuration/products"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Products page (read-only)", () => {
@@ -53,7 +53,23 @@ describe("Products page (read-only)", () => {
   it("offers no way to create or edit products", async () => {
     installFakeProductsApi();
     await setup();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // Read-only: no create, add or edit action (the only buttons page the list).
+    expect(screen.queryByRole("button", { name: /new|create|add|edit/i })).not.toBeInTheDocument();
+    for (const button of screen.queryAllByRole("button"))
+      expect(button.closest("[data-testid=pagination]")).not.toBeNull();
+  });
+
+  it("searches by code or name, with the pagination bar", async () => {
+    installFakeProductsApi();
+    await setup();
+    expect(screen.getByTestId("pagination-range")).toHaveTextContent("1–1 of 1");
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("searchbox", { name: messages.table.search }), "pl");
+    await waitFor(() => expect(navigation.query()).toBe("q=pl"));
+    expect(screen.getByTestId("product-row-PL")).toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox", { name: messages.table.search }));
+    await user.type(screen.getByRole("searchbox", { name: messages.table.search }), "mortgage");
+    expect(await screen.findByTestId("no-matches")).toBeInTheDocument();
   });
 
   it("shows the product's core product, ranges, channels and status", async () => {
@@ -92,7 +108,7 @@ describe("Products page (read-only)", () => {
     installFakeProductsApi();
     await setup();
     await userEvent.setup().click(screen.getByText("6–36 months"));
-    expect(router.push).toHaveBeenCalledWith("/configuration/products/PL");
+    expect(navigation.push).toHaveBeenCalledWith("/configuration/products/PL");
   });
 
   it("shows no access and loads nothing without products.view", async () => {

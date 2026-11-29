@@ -14,7 +14,10 @@ export type AuditEvent = {
   detail: Record<string, unknown>;
 };
 
-export type AuditPage = { events: AuditEvent[]; nextBefore: number | null };
+export type AuditPage = { events: AuditEvent[]; page: number; pageSize: number; total: number };
+
+/** The audit log's default page size (also the Dashboard's latest-activity request). */
+export const AUDIT_PAGE_SIZE = 50;
 export type ChainStatus = { intact: boolean; count: number; brokenAt: number | null };
 
 /** Filters as the page holds them; empty strings mean "no filter". */

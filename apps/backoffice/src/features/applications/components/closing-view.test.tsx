@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../../messages/en.json";
 import { renderWithProviders, sessions } from "../../../test/render";
@@ -15,10 +15,12 @@ import {
   mariaSigned,
   toSummaryDto,
 } from "../mock-data";
+import { navigation } from "@/test/navigation";
+import { pagedApplications } from "../test-paging";
 import { ClosingView } from "./closing-view";
 
-const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => import("@/test/navigation").then((m) => m.navigationModule));
+const push = navigation.push;
 
 const m = messages.closing;
 
@@ -33,12 +35,10 @@ const rows = [
   { ...joelRecommended, id: "a-7", reference: "APP-1007" },
 ].map(toSummaryDto);
 
-/** GET /applications?status=… filtered like the API. */
-function installList(data = rows) {
+/** The paged GET /applications?status=…, filtered like the API. */
+function installList(data = rows, authorityLimit: string | null = null) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), "http://test");
-    const statuses = url.searchParams.get("status")?.split(",") ?? [];
-    const body = statuses.length ? data.filter((r) => statuses.includes(r.status)) : data;
+    const body = pagedApplications(data, new URL(String(input), "http://test"), authorityLimit);
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -48,10 +48,8 @@ function installList(data = rows) {
   return { fetchMock };
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  push.mockClear();
-});
+beforeEach(() => navigation.reset("/closing"));
+afterEach(() => vi.unstubAllGlobals());
 
 describe("Closing and booking", () => {
   it("Booking lists signed and requested cases with whose turn it is", async () => {
@@ -64,7 +62,7 @@ describe("Closing and booking", () => {
     for (const ref of ["APP-1001", "APP-1002", "APP-1005", "APP-1006"])
       expect(screen.queryByTestId(`closing-row-${ref}`)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/applications?status=signed,booking_requested",
+      "/api/applications?status=signed%2Cbooking_requested&page=1&pageSize=10",
       expect.anything(),
     );
   });
@@ -107,7 +105,7 @@ describe("Closing and booking", () => {
     expect(row).toHaveTextContent("Paolo Tan");
     expect(row).toHaveTextContent(m.limit.within);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/applications?status=recommended",
+      "/api/applications?status=recommended&page=1&pageSize=10",
       expect.anything(),
     );
     await userEvent.setup().click(row);
@@ -125,7 +123,10 @@ describe("Closing and booking", () => {
     renderWithProviders(<ClosingView list="queues" />, { session: sessions.paolo });
     expect(await screen.findByTestId("closing-row-APP-1002")).toHaveTextContent("Joel Reyes");
     expect(screen.queryByTestId("closing-row-APP-1007")).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/applications?status=referred", expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/applications?status=referred&page=1&pageSize=10",
+      expect.anything(),
+    );
   });
 
   it("says when a list is empty", async () => {

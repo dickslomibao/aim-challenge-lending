@@ -29,7 +29,13 @@ export type AuditEventView = {
   detail: Record<string, unknown>;
 };
 
-export type AuditPage = { events: AuditEventView[]; nextBefore: number | null };
+export type AuditPage = {
+  events: AuditEventView[];
+  page: number;
+  pageSize: number;
+  /** Matching events across every page. */
+  total: number;
+};
 export type ChainStatus = { intact: boolean; count: number; brokenAt: number | null };
 
 type Row = {
@@ -48,7 +54,9 @@ type Row = {
   hash: string;
 };
 
+/** Default page size, and the sizes a caller may ask for. */
 const PAGE = 50;
+const PAGE_SIZES = [10, 20, 30, 50];
 const contentOf = (r: Row): AuditContent => ({
   tenantId: r.tenant_id,
   seq: Number(r.seq),
@@ -130,7 +138,10 @@ export class AuditService {
     return this.db.transaction((q) => this.record(q, entry));
   }
 
-  /** The bank's events newest first, 50 at a time; filters by category, text and dates. */
+  /**
+   * The bank's events newest first, one page at a time (`page`, `pageSize` 10/20/30/50, default 50)
+   * with the total; filters by category, text and dates.
+   */
   async list(me: Principal, query: Record<string, unknown>): Promise<AuditPage> {
     const errors: ProblemFieldError[] = [];
     const text = (key: string) => {
@@ -147,28 +158,40 @@ export class AuditService {
       ["to", to],
     ] as const)
       if (v && !isCalendarDay(v)) errors.push({ field, code: "date_invalid" });
-    const before = text("before");
-    if (before && !/^\d{1,18}$/.test(before))
-      errors.push({ field: "before", code: "cursor_invalid" });
+    const pageText = text("page");
+    const page = pageText === null ? 1 : Number(pageText);
+    if (!Number.isInteger(page) || page < 1 || page > 1_000_000)
+      errors.push({ field: "page", code: "page_invalid" });
+    const sizeText = text("pageSize");
+    const pageSize = sizeText === null ? PAGE : Number(sizeText);
+    if (!PAGE_SIZES.includes(pageSize))
+      errors.push({ field: "pageSize", code: "page_size_invalid" });
     const search = text("q");
     if (search && search.length > 100) errors.push({ field: "q", code: "search_too_long" });
     if (errors.length) throw problems.validation(errors);
 
     const like = search ? `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
-    const rows = await this.db.query<Row[]>(
-      `SELECT * FROM audit_events
-        WHERE tenant_id = $1
+    const where = `WHERE tenant_id = $1
           AND ($2::text IS NULL OR category = $2)
           AND ($3::text IS NULL OR actor_name ILIKE $3 OR entity_label ILIKE $3 OR action ILIKE $3)
           AND ($4::date IS NULL OR at >= ($4::date)::timestamp AT TIME ZONE 'Asia/Manila')
-          AND ($5::date IS NULL OR at < ($5::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')
-          AND ($6::bigint IS NULL OR seq < $6)
-        ORDER BY seq DESC LIMIT ${PAGE + 1}`,
-      [me.tenantId, category, like, from, to, before],
-    );
-    const page = rows.slice(0, PAGE);
+          AND ($5::date IS NULL OR at < ($5::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')`;
+    const params = [me.tenantId, category, like, from, to];
+    const [rows, [{ total }]] = await Promise.all([
+      this.db.query<Row[]>(
+        `SELECT * FROM audit_events ${where} ORDER BY seq DESC LIMIT $6 OFFSET $7`,
+        [...params, pageSize, (page - 1) * pageSize],
+      ),
+      this.db.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM audit_events ${where}`,
+        params,
+      ),
+    ]);
     return {
-      events: page.map((r) => ({
+      page,
+      pageSize,
+      total,
+      events: rows.map((r) => ({
         seq: Number(r.seq),
         at: r.at.toISOString(),
         actor: r.actor_id ? { id: r.actor_id, name: r.actor_name ?? "" } : null,
@@ -177,7 +200,6 @@ export class AuditService {
         entity: { type: r.entity_type, id: r.entity_id, label: r.entity_label },
         detail: r.detail,
       })),
-      nextBefore: rows.length > PAGE ? Number(page[page.length - 1].seq) : null,
     };
   }
 

@@ -4,10 +4,10 @@ import { auditPath, toAuditPage } from "./api";
 import { noFilters } from "./types";
 
 describe("audit API mapping", () => {
-  it("builds the path from the filters and the cursor, leaving empty filters out", () => {
-    expect(auditPath(noFilters, null)).toBe("/audit-events");
-    expect(auditPath({ q: "Ben", category: "user", from: "2026-11-01", to: "" }, 42)).toBe(
-      "/audit-events?q=Ben&category=user&from=2026-11-01&before=42",
+  it("builds the path from the filters and the page, leaving empty filters and defaults out", () => {
+    expect(auditPath(noFilters)).toBe("/audit-events");
+    expect(auditPath({ q: "Ben", category: "user", from: "2026-11-01", to: "" }, 2, 20)).toBe(
+      "/audit-events?q=Ben&category=user&from=2026-11-01&page=2&pageSize=20",
     );
   });
 
@@ -26,7 +26,9 @@ describe("audit API mapping", () => {
           { ...event, category: "user" },
           { ...event, seq: 2, category: "future" },
         ],
-        nextBefore: null,
+        page: 1,
+        pageSize: 50,
+        total: 2,
       }).events.map((e) => e.seq),
     ).toEqual([1]);
   });

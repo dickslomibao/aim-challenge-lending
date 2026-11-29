@@ -8,11 +8,13 @@ import {
   type CreditBureau,
   type KycAmlCheck,
 } from "@whitebank/contracts";
-import { problems, type Principal } from "@whitebank/core";
+import { problems, type Principal, type ProblemFieldError } from "@whitebank/core";
 import Decimal from "decimal.js";
 import { DataSource, QueryFailedError, type EntityManager } from "typeorm";
 
+import { isCalendarDay } from "../common/calendar-day";
 import { CLOCK, type Clock } from "../common/clock";
+import { likePattern, readPaging, type PageOf } from "../common/paging";
 import { readDecisionTimeoutMs, withDeadline } from "../common/deadline";
 import {
   buildInputs,
@@ -261,6 +263,17 @@ const toSummary = (r: SummaryRow): ApplicationSummary => ({
       : null,
 });
 
+/** The `status` filter: one or more known statuses, comma-separated; null when not sent. */
+function readStatuses(status: unknown, errors: ProblemFieldError[]): string[] | null {
+  if (status === undefined || status === "") return null;
+  const statuses = typeof status === "string" ? status.split(",").map((s) => s.trim()) : [];
+  if (!statuses.length || statuses.some((s) => !APPLICATION_STATUSES.some((k) => k === s))) {
+    errors.push({ field: "status", code: "status_invalid" });
+    return null;
+  }
+  return statuses;
+}
+
 const SUMMARY_SELECT = `
   SELECT a.id, a.reference, a.status, ap.id AS applicant_id, ap.full_name AS applicant_name,
          p.code AS product_code, p.name AS product_name, a.amount::text AS amount, a.tenor_months,
@@ -368,18 +381,81 @@ export class ApplicationsService {
    * (closing work lists). An unknown status is a 400 with `status_invalid`.
    */
   async list(tenantId: string, status?: unknown): Promise<ApplicationSummary[]> {
-    let statuses: string[] | null = null;
-    if (status !== undefined && status !== "") {
-      statuses = typeof status === "string" ? status.split(",").map((s) => s.trim()) : [];
-      if (!statuses.length || statuses.some((s) => !APPLICATION_STATUSES.some((k) => k === s)))
-        throw problems.validation([{ field: "status", code: "status_invalid" }]);
-    }
+    const errors: ProblemFieldError[] = [];
+    const statuses = readStatuses(status, errors);
+    if (errors.length) throw problems.validation(errors);
     const rows = await this.db.query<SummaryRow[]>(
       `${SUMMARY_SELECT} WHERE a.tenant_id = $1 AND ($2::text[] IS NULL OR a.status = ANY($2))
         ORDER BY a.created_at DESC, a.reference DESC`,
       [tenantId, statuses],
     );
     return rows.map(toSummary);
+  }
+
+  /**
+   * One page of the bank's applications, newest first, with the total (spec "Paged application
+   * list", "Application list filters"): by status, text in the reference or applicant, product,
+   * submission days (Manila) and the caller's authority limit.
+   */
+  async listPage(
+    me: Principal,
+    query: Record<string, unknown>,
+  ): Promise<PageOf<ApplicationSummary>> {
+    const errors: ProblemFieldError[] = [];
+    const text = (key: string) => {
+      const v = query[key];
+      return typeof v === "string" && v.trim() !== "" ? v.trim() : null;
+    };
+    const statuses = readStatuses(query.status, errors);
+    const search = text("q");
+    if (search && search.length > 100) errors.push({ field: "q", code: "search_too_long" });
+    const product = text("product");
+    if (product && !/^[A-Za-z0-9_-]{1,32}$/.test(product))
+      errors.push({ field: "product", code: "product_invalid" });
+    const from = text("from");
+    const to = text("to");
+    if (from && !isCalendarDay(from)) errors.push({ field: "from", code: "date_invalid" });
+    if (to && !isCalendarDay(to)) errors.push({ field: "to", code: "date_invalid" });
+    const limit = text("limit");
+    if (limit && limit !== "within" && limit !== "above")
+      errors.push({ field: "limit", code: "limit_invalid" });
+    const { page, pageSize } = readPaging(query, 10, errors);
+    if (errors.length) throw problems.validation(errors);
+
+    // The decided amount (the latest recommendation's, else the request) against the caller's
+    // current authority limit; callers without a limit are not filtered by it.
+    const filter = `
+      LEFT JOIN authority_limits lim ON lim.user_id = $2 AND lim.effective_to IS NULL
+      WHERE a.tenant_id = $1
+        AND ($3::text[] IS NULL OR a.status = ANY($3))
+        AND ($4::text IS NULL OR a.reference ILIKE $4 OR ap.full_name ILIKE $4)
+        AND ($5::text IS NULL OR p.code = $5)
+        AND ($6::date IS NULL OR (a.created_at AT TIME ZONE 'Asia/Manila')::date >= $6::date)
+        AND ($7::date IS NULL OR (a.created_at AT TIME ZONE 'Asia/Manila')::date <= $7::date)
+        AND ($8::text IS NULL OR lim.max_amount IS NULL
+             OR (COALESCE(r.amount, a.amount) > lim.max_amount) = ($8 = 'above'))`;
+    const params = [
+      me.tenantId,
+      me.id,
+      statuses,
+      search ? likePattern(search) : null,
+      product,
+      from,
+      to,
+      limit,
+    ];
+    const [rows, [{ total }]] = await Promise.all([
+      this.db.query<SummaryRow[]>(
+        `${SUMMARY_SELECT} ${filter}
+          ORDER BY a.created_at DESC, a.reference DESC LIMIT $9 OFFSET $10`,
+        [...params, pageSize, (page - 1) * pageSize],
+      ),
+      this.db.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM (${SUMMARY_SELECT} ${filter}) x`,
+        params,
+      ),
+    ]);
+    return { items: rows.map(toSummary), total, page, pageSize };
   }
 
   /**

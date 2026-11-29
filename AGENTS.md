@@ -61,6 +61,7 @@ docs/
 | Feature UI (types, form schema, data loader, actions, components, tests) | `apps/backoffice/src/features/<feature>/` |
 | Page that renders a feature | `apps/backoffice/src/app/(shell)/<route>/page.tsx`: load data, render the feature view; add a `loading.tsx` beside it re-exporting `PageLoading` from `src/components/page-loading.tsx` (cacheComponents needs a Suspense boundary per page) |
 | Component used by the backoffice only | `apps/backoffice/src/components/` |
+| Work list paging, search and filters | `src/lib/table/list-view.ts` (plain, server-safe: `readListView`, `paramsOf`, `toSearchParams` for the pages' prefetch; never `"use client"`), `src/lib/table/use-list-params.ts` (client hook `useListParams`: the view in the URL, debounced search, page reset), `src/components/data-table-pagination.tsx` (the bar), `src/components/table-toolbar.tsx` (search, `FilterSelect`, `DateRangeFilter`, empty and no-match rows); the server pages and filters (`GET /applications`, `GET /users`, `GET /audit-events` with `page`/`pageSize`); Products and stalled cases page in the browser (`pageOf`) with their state in the URL; Dashboard tables excepted |
 | Reusable UI component (button, table, dialog...) | `packages/ui/src/components/` via shadcn CLI |
 | Theme tokens, Tailwind setup | `packages/ui/src/styles/globals.css` |
 | Behavior spec | `openspec/specs/<capability>/spec.md` (flat, never nested) |

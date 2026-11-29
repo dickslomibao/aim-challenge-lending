@@ -25,14 +25,18 @@ import {
 } from "@whitebank/ui/components/table";
 import { cn } from "@whitebank/ui/lib/utils";
 
+import { DataTablePagination } from "@/components/data-table-pagination";
 import { DatePicker } from "@/components/date-picker";
 import { PageHeader } from "@/components/page-header";
+import { NoMatchesRow, TableToolbar } from "@/components/table-toolbar";
 import { usePeso } from "@/lib/money/format";
 import { compareAmounts } from "@/lib/money/money";
 import { useCan } from "@/lib/session/provider";
+import { useListParams } from "@/lib/table/use-list-params";
+import { matchesSearch, pageOf } from "@/lib/table/use-paged";
 
 import { funnelQuery, stalledCasesQuery } from "../queries";
-import type { OriginationFunnel, Period, StallStage } from "../types";
+import type { OriginationFunnel, Period, StallStage, StalledCase } from "../types";
 
 /** Whole percent for display (66.7 → 67); the API keeps one decimal. */
 const pct = (rate: number | null) => (rate === null ? null : Math.round(rate));
@@ -487,7 +491,6 @@ function Stalls({ data: f, period }: { data: OriginationFunnel; period: Period }
 
 function StalledCases({ period, stage }: { period: Period; stage: StallStage }) {
   const t = useTranslations("reports.funnel.cases");
-  const peso = usePeso();
   const cases = useQuery(stalledCasesQuery(period, stage));
   if (cases.isError)
     return (
@@ -498,35 +501,66 @@ function StalledCases({ period, stage }: { period: Period; stage: StallStage }) 
   if (!cases.data) return <Skeleton className="mx-4 h-40" aria-busy />;
   if (cases.data.length === 0)
     return <p className="px-4 text-sm text-muted-foreground">{t("empty")}</p>;
+  return <StalledCasesTable cases={cases.data} />;
+}
+
+/** The step's cases with search and the pagination bar (spec "data-tables"). */
+function StalledCasesTable({ cases }: { cases: StalledCase[] }) {
+  const t = useTranslations("reports.funnel.cases");
+  const ta = useTranslations("applications");
+  const peso = usePeso();
+  // Search and page live in the URL (prefixed, beside the funnel's own view); at most 100 cases,
+  // already loaded for the step, so they page in the browser.
+  const params = useListParams([] as const, { prefix: "cases_" });
+  const { view } = params;
+  const filtered = cases.filter((c) => matchesSearch(view.q, c.reference, c.applicant));
+  const paged = pageOf(filtered, view.page, view.pageSize);
   return (
-    <div className="overflow-y-auto px-4 pb-4">
-      <Table data-testid="stalled-cases">
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("reference")}</TableHead>
-            <TableHead>{t("applicant")}</TableHead>
-            <TableHead className="text-right">{t("amount")}</TableHead>
-            <TableHead className="text-right">{t("waiting")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {cases.data.map((c) => (
-            <TableRow key={c.id} className="tabular-nums">
-              <TableCell>
-                <Link
-                  href={`/applications/${c.id}`}
-                  className="font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  {c.reference}
-                </Link>
-              </TableCell>
-              <TableCell>{c.applicant}</TableCell>
-              <TableCell className="text-right">{peso(c.amount)}</TableCell>
-              <TableCell className="text-right">{t("days", { count: c.daysWaiting })}</TableCell>
+    <div className="overflow-y-auto pb-4">
+      <TableToolbar
+        search={params.search}
+        onSearchChange={params.setSearch}
+        placeholder={ta("searchPlaceholder")}
+        active={params.active}
+        onClear={params.clear}
+      />
+      <div className="px-4">
+        <Table data-testid="stalled-cases">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("reference")}</TableHead>
+              <TableHead>{t("applicant")}</TableHead>
+              <TableHead className="text-right">{t("amount")}</TableHead>
+              <TableHead className="text-right">{t("waiting")}</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {paged.rows.length === 0 ? <NoMatchesRow colSpan={4} onClear={params.clear} /> : null}
+            {paged.rows.map((c) => (
+              <TableRow key={c.id} className="tabular-nums">
+                <TableCell>
+                  <Link
+                    href={`/applications/${c.id}`}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    {c.reference}
+                  </Link>
+                </TableCell>
+                <TableCell>{c.applicant}</TableCell>
+                <TableCell className="text-right">{peso(c.amount)}</TableCell>
+                <TableCell className="text-right">{t("days", { count: c.daysWaiting })}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <DataTablePagination
+        page={paged.page}
+        pageSize={view.pageSize}
+        total={paged.total}
+        onPageChange={params.setPage}
+        onPageSizeChange={params.setPageSize}
+      />
     </div>
   );
 }

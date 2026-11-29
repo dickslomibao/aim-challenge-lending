@@ -1,21 +1,13 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
-import { LockIcon, SearchIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { LockIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Badge } from "@whitebank/ui/components/badge";
 import { Button } from "@whitebank/ui/components/button";
-import { Input } from "@whitebank/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@whitebank/ui/components/select";
 import { Skeleton } from "@whitebank/ui/components/skeleton";
 import {
   Table,
@@ -27,21 +19,17 @@ import {
 } from "@whitebank/ui/components/table";
 
 import { DatePicker } from "@/components/date-picker";
+import { DataTablePagination } from "@/components/data-table-pagination";
 import { PageHeader } from "@/components/page-header";
+import { ALL, FilterSelect, NoMatchesRow, TableToolbar } from "@/components/table-toolbar";
 import { RevealAccount, useWhen } from "@/features/applications/components/step-parts";
 import { usePeso } from "@/lib/money/format";
 import { useCan } from "@/lib/session/provider";
+import { useListParams } from "@/lib/table/use-list-params";
 
+import { auditFilterKeys, auditFiltersOf } from "../api";
 import { auditChainQuery, auditEventsQuery } from "../queries";
-import {
-  auditCategories,
-  noFilters,
-  type AuditCategory,
-  type AuditEvent,
-  type AuditFilters,
-} from "../types";
-
-const ALL = "all";
+import { AUDIT_PAGE_SIZE, auditCategories, type AuditEvent } from "../types";
 
 /**
  * A translator for keys built at run time (action names, field names, enum values), checked
@@ -57,7 +45,8 @@ const ACCOUNT = new Set(["disbursementAccount"]);
 
 /**
  * Compliance › Audit log (spec "Audit log page"): every user, system and configuration action,
- * newest first, with search, category and date filters, "Load more", and the chain status.
+ * newest first, with search, category and date filters inside the table card, pages read from the
+ * server with the pagination bar, and the chain status.
  */
 export function AuditLogView() {
   const t = useTranslations("audit");
@@ -116,87 +105,57 @@ function ChainChip() {
 
 function AuditContent() {
   const t = useTranslations("audit");
-  const [filters, setFilters] = useState<AuditFilters>(noFilters);
-  const [search, setSearch] = useState("");
-  const log = useInfiniteQuery(auditEventsQuery(filters));
-  const events = log.data?.pages.flatMap((p) => p.events) ?? [];
+  // Search, category, dates and page live in the URL; the server pages and filters.
+  const params = useListParams(auditFilterKeys, { pageSize: AUDIT_PAGE_SIZE });
+  const { view } = params;
+  const filters = auditFiltersOf(view);
+  const log = useQuery(auditEventsQuery(filters, view.page, view.pageSize));
+  const events = log.data?.events ?? [];
 
   return (
-    <>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-        <form
-          className="flex flex-1 gap-2"
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setFilters((f) => ({ ...f, q: search.trim() }));
-          }}
-        >
-          <Input
-            type="search"
-            aria-label={t("filters.search")}
-            placeholder={t("filters.searchPlaceholder")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <Button type="submit" variant="outline" aria-label={t("filters.searchAction")}>
-            <SearchIcon aria-hidden />
-          </Button>
-        </form>
-        <Select
-          value={filters.category || ALL}
-          onValueChange={(v) =>
-            setFilters((f) => ({ ...f, category: v === ALL ? "" : (v as AuditCategory) }))
-          }
-        >
-          <SelectTrigger className="w-full lg:w-48" aria-label={t("filters.category")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectItem value={ALL}>{t("categories.all")}</SelectItem>
-            {auditCategories.map((c) => (
-              <SelectItem key={c} value={c}>
-                {t(`categories.${c}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+    <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <TableToolbar
+        search={params.search}
+        onSearchChange={params.setSearch}
+        placeholder={t("filters.searchPlaceholder")}
+        active={params.active}
+        onClear={params.clear}
+      >
+        <FilterSelect
+          label={t("filters.category")}
+          value={view.category || ALL}
+          onChange={(v) => params.setFilter("category", v)}
+          options={auditCategories.map((c) => ({ value: c, label: t(`categories.${c}`) }))}
+        />
         <DatePicker
-          className="w-full lg:w-44"
+          className="w-full sm:w-40"
           label={t("filters.from")}
           placeholder={t("filters.fromPlaceholder")}
-          value={filters.from}
-          max={filters.to || undefined}
-          onChange={(from) => setFilters((f) => ({ ...f, from }))}
+          value={view.from}
+          max={view.to || undefined}
+          onChange={(from) => params.setFilter("from", from)}
         />
         <DatePicker
-          className="w-full lg:w-44"
+          className="w-full sm:w-40"
           label={t("filters.to")}
           placeholder={t("filters.toPlaceholder")}
-          value={filters.to}
-          min={filters.from || undefined}
-          onChange={(to) => setFilters((f) => ({ ...f, to }))}
+          value={view.to}
+          min={view.from || undefined}
+          onChange={(to) => params.setFilter("to", to)}
         />
-      </div>
+      </TableToolbar>
 
       {log.isError ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center gap-2 rounded-xl border bg-card shadow-xs px-6 py-14 text-center"
-        >
+        <div role="alert" className="flex flex-col items-center gap-2 px-6 py-14 text-center">
           <p className="font-medium">{t("loadError.title")}</p>
           <Button variant="outline" size="sm" onClick={() => log.refetch()}>
             {t("loadError.retry")}
           </Button>
         </div>
       ) : !log.data ? (
-        <Skeleton className="h-64 w-full" aria-busy />
-      ) : events.length === 0 ? (
-        <p className="rounded-xl border bg-card shadow-xs px-6 py-14 text-center text-sm text-muted-foreground">
-          {t("empty")}
-        </p>
+        <Skeleton className="m-5 h-64" aria-busy />
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+        <>
           <Table data-testid="audit-table">
             <TableHeader>
               <TableRow>
@@ -208,25 +167,35 @@ function AuditContent() {
               </TableRow>
             </TableHeader>
             <TableBody>
+              {events.length === 0 ? (
+                params.active ? (
+                  <NoMatchesRow colSpan={5} onClear={params.clear} />
+                ) : (
+                  <TableRow>
+                    <TableCell
+                      colSpan={5}
+                      className="py-10 text-center text-sm text-muted-foreground"
+                    >
+                      {t("empty")}
+                    </TableCell>
+                  </TableRow>
+                )
+              ) : null}
               {events.map((e) => (
                 <EventRow key={e.seq} event={e} />
               ))}
             </TableBody>
           </Table>
-        </div>
+          <DataTablePagination
+            page={view.page}
+            pageSize={view.pageSize}
+            total={log.data.total}
+            onPageChange={params.setPage}
+            onPageSizeChange={params.setPageSize}
+          />
+        </>
       )}
-
-      {log.hasNextPage ? (
-        <Button
-          variant="outline"
-          className="self-center"
-          disabled={log.isFetchingNextPage}
-          onClick={() => log.fetchNextPage()}
-        >
-          {log.isFetchingNextPage ? t("loading") : t("loadMore")}
-        </Button>
-      ) : null}
-    </>
+    </div>
   );
 }
 

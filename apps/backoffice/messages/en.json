@@ -72,9 +72,6 @@
     },
     "users": {
       "searchPlaceholder": "Search name or email",
-      "searchLabel": "Search users",
-      "roleFilterLabel": "Filter by role",
-      "allRoles": "All roles",
       "columns": {
         "user": "User",
         "role": "Role",
@@ -350,7 +347,8 @@
       "title": "Products could not be loaded.",
       "retry": "Try again"
     },
-    "coreUnknown": "Not found in the core catalogue"
+    "coreUnknown": "Not found in the core catalogue",
+    "searchPlaceholder": "Search code or name"
   },
   "decisioning": {
     "title": "Decisioning",
@@ -966,7 +964,8 @@
       "valid_id": "Valid government ID",
       "proof_of_billing": "Proof of billing",
       "income_tax_return": "Latest income tax return"
-    }
+    },
+    "searchPlaceholder": "Search reference or applicant"
   },
   "closing": {
     "booking": {
@@ -1057,12 +1056,8 @@
     "system": "System",
     "none": "none",
     "empty": "No events match these filters.",
-    "loadMore": "Load more",
-    "loading": "Loading…",
     "filters": {
-      "search": "Search the audit log",
       "searchPlaceholder": "Search by person, record or action",
-      "searchAction": "Search",
       "category": "Category",
       "from": "From",
       "to": "To",
@@ -1348,5 +1343,22 @@
       "recovered": "{recovered} of {cases} {cases, plural, one {case} other {cases}} went through on retry",
       "open": "Open audit log"
     }
+  },
+  "table": {
+    "range": "{from}–{to} of {total}",
+    "rowsPerPage": "Rows per page",
+    "page": "Page {page} of {pages}",
+    "first": "First page",
+    "previous": "Previous page",
+    "next": "Next page",
+    "last": "Last page",
+    "search": "Search",
+    "clear": "Clear filters",
+    "allOf": "All: {label}",
+    "noMatches": "No results match your search or filters.",
+    "from": "From",
+    "to": "To",
+    "fromPlaceholder": "From date",
+    "toPlaceholder": "To date"
   }
 }

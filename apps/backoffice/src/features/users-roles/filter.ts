@@ -1,19 +1,5 @@
 import { compareAmounts } from "@/lib/money/money";
-import type { Role, RoleKey, StaffUser } from "./types";
-
-export type UserFilters = { query: string; role: RoleKey | "all" };
-
-export const emptyFilters: UserFilters = { query: "", role: "all" };
-
-/** Case-insensitive search on name or email, plus an optional role filter. */
-export function filterUsers(users: StaffUser[], { query, role }: UserFilters): StaffUser[] {
-  const q = query.trim().toLowerCase();
-  return users.filter(
-    (user) =>
-      (role === "all" || user.role === role) &&
-      (q === "" || user.name.toLowerCase().includes(q) || user.email.toLowerCase().includes(q)),
-  );
-}
+import type { Role, StaffUser } from "./types";
 
 export type RoleSummary = Role & { userCount: number; approvalLimits: string[] };
 

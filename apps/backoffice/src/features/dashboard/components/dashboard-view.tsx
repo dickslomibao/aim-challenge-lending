@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowRightIcon, CircleAlertIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useNow, useTranslations } from "next-intl";
@@ -485,8 +485,8 @@ function Stat({
 function AuditStatus() {
   const t = useTranslations("dashboard.audit");
   const chain = useQuery(auditChainQuery);
-  const events = useInfiniteQuery(auditEventsQuery(noFilters));
-  const latest = events.data?.pages[0]?.events.slice(0, 4);
+  const events = useQuery(auditEventsQuery(noFilters));
+  const latest = events.data?.events.slice(0, 4);
   const ago = useAgo();
   return (
     <Widget

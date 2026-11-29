@@ -14,9 +14,10 @@ import { PageHeader } from "@/components/page-header";
 import { useCan } from "@/lib/session/provider";
 
 import { inviteUser, setUserStatus, updateUser } from "../actions";
-import { usersRolesKeys } from "../api";
-import { emptyFilters, filterUsers, summarizeRoles, type UserFilters } from "../filter";
-import { permissionsQuery, rolesQuery, usersQuery } from "../queries";
+import { useListParams } from "@/lib/table/use-list-params";
+import { userFilterKeys, usersRolesKeys } from "../api";
+import { summarizeRoles } from "../filter";
+import { permissionsQuery, rolesQuery, usersPageQuery, usersQuery } from "../queries";
 import type { UserFormValues } from "../schema";
 import type { ActionResult, StaffUser } from "../types";
 import { PermissionsMatrix } from "./permissions-matrix";
@@ -40,16 +41,18 @@ function UsersRolesContent() {
   const canViewRoles = useCan("roles.view");
   const canViewPermissions = useCan("permissions.view");
 
-  const users = useQuery(usersQuery);
+  // The users table pages on the server for the view in the URL; the full list feeds the role
+  // summaries on the Roles tab.
+  const params = useListParams(userFilterKeys);
+  const page = useQuery(usersPageQuery(params.view));
+  const users = useQuery({ ...usersQuery, enabled: canViewRoles });
   // Managers need the role list to assign roles, even without the Roles tab (roles.view).
   const roles = useQuery({ ...rolesQuery, enabled: canViewRoles || canManage });
   const permissions = useQuery({ ...permissionsQuery, enabled: canViewPermissions });
 
-  const [filters, setFilters] = useState<UserFilters>(emptyFilters);
   const [sheet, setSheet] = useState<UserSheetState>(null);
 
   const allUsers = useMemo(() => users.data ?? [], [users.data]);
-  const visibleUsers = useMemo(() => filterUsers(allUsers, filters), [allUsers, filters]);
   const roleSummaries = useMemo(
     () => summarizeRoles(roles.data ?? [], allUsers),
     [roles.data, allUsers],
@@ -144,14 +147,14 @@ function UsersRolesContent() {
         </TabsList>
 
         <TabsContent value="users">
-          {users.isError ? (
-            <LoadError onRetry={() => users.refetch()} />
+          {page.isError ? (
+            <LoadError onRetry={() => page.refetch()} />
           ) : (
             <UsersTable
-              users={visibleUsers}
-              loading={users.isPending}
-              filters={filters}
-              onFiltersChange={setFilters}
+              users={page.data?.items ?? []}
+              total={page.data?.total ?? 0}
+              loading={page.isPending}
+              params={params}
               canManage={canManage}
               onEdit={(user) => setSheet({ mode: "edit", user })}
               onToggleStatus={(user) => toggle.mutate(user)}

@@ -18,6 +18,10 @@ const tone: Record<ApplicationStatus, string> = {
   recommended: "bg-warning-soft text-warning",
 };
 
+/** The status's text colour (for a dot in its colour, e.g. in a status filter). */
+export const statusColor = (status: ApplicationStatus) =>
+  tone[status].split(" ").find((c) => c.startsWith("text-")) ?? "";
+
 /**
  * Application status as a coloured badge (engineering standard 6: clear outcomes). `lg` is the
  * page-level status next to a title: larger, with a dot in the status colour.

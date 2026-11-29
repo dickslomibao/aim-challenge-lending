@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../../messages/en.json";
 import { renderWithProviders, sessions } from "../../../test/render";
 import type { Session } from "@/lib/session/types";
 import type { AuditPageDto } from "../api";
 import { AuditLogView } from "./audit-log-view";
+import { navigation } from "@/test/navigation";
+
+vi.mock("next/navigation", () => import("@/test/navigation").then((m) => m.navigationModule));
 
 const m = messages.audit;
 
@@ -42,18 +45,26 @@ const decided = {
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 
-/** The audit API behind the proxy; pages by `before`, chain status as given. */
+type Page = Pick<AuditPageDto, "events"> & { total?: number };
+
+/** The audit API behind the proxy; pages by `page` (default 1), chain status as given. */
 function installAudit(
-  pages: Record<string, AuditPageDto>,
+  pages: Record<string, Page>,
   chain = { intact: true, count: 7, brokenAt: null as number | null },
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://app.test");
     if (url.pathname === "/api/audit-events/verify") return json(chain);
-    if (url.pathname === "/api/audit-events")
-      return json(
-        pages[url.searchParams.get("before") ?? "first"] ?? { events: [], nextBefore: null },
-      );
+    if (url.pathname === "/api/audit-events") {
+      const page = url.searchParams.get("page") ?? "1";
+      const found = pages[page] ?? { events: [] };
+      return json({
+        events: found.events,
+        page: Number(page),
+        pageSize: Number(url.searchParams.get("pageSize") ?? 50),
+        total: found.total ?? found.events.length,
+      });
+    }
     return new Response("{}", { status: 404 });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -63,11 +74,12 @@ function installAudit(
 const open = (session: Session = sessions.diane) =>
   renderWithProviders(<AuditLogView />, { session });
 
+beforeEach(() => navigation.reset("/compliance/audit-log"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Compliance › Audit log", () => {
   it("Compliance reads the log: Leo's limit change on top, before → after, and the chain verified", async () => {
-    installAudit({ first: { events: [limitChange, submitted, decided], nextBefore: null } });
+    installAudit({ "1": { events: [limitChange, submitted, decided] } });
     open();
     const top = await screen.findByTestId("audit-row-7");
     expect(top).toHaveTextContent("Leo Santiago");
@@ -91,35 +103,37 @@ describe("Compliance › Audit log", () => {
   });
 
   it("links application references for Diane (application.view), plain text for Leo", async () => {
-    installAudit({ first: { events: [submitted], nextBefore: null } });
+    installAudit({ "1": { events: [submitted] } });
     const view = open(sessions.diane);
     expect(await screen.findByRole("link", { name: "APP-1005" })).toHaveAttribute(
       "href",
       "/applications/a-1005",
     );
     view.unmount();
-    installAudit({ first: { events: [submitted], nextBefore: null } });
+    installAudit({ "1": { events: [submitted] } });
     open(sessions.leo);
     expect(await screen.findByTestId("audit-row-6")).toHaveTextContent("APP-1005");
     expect(screen.queryByRole("link", { name: "APP-1005" })).not.toBeInTheDocument();
   });
 
   it("sends the search, category and dates as filters", async () => {
-    const { fetchMock } = installAudit({ first: { events: [limitChange], nextBefore: null } });
+    const { fetchMock } = installAudit({ "1": { events: [limitChange] } });
     open();
     await screen.findByTestId("audit-row-7");
     const user = userEvent.setup();
-    await user.type(screen.getByRole("searchbox", { name: m.filters.search }), "Ben{Enter}");
+    await user.type(screen.getByRole("searchbox", { name: messages.table.search }), "Ben{Enter}");
     await user.click(screen.getByRole("combobox", { name: m.filters.category }));
     await user.click(await screen.findByRole("option", { name: m.categories.user }));
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map(([u]) => String(u));
       expect(urls).toContain("/api/audit-events?q=Ben&category=user");
     });
+    // The view is kept in the URL (reload, back / forward, shared links).
+    expect(navigation.query()).toBe("category=user&q=Ben");
   });
 
   it("sends the dates picked in the From and To calendars", async () => {
-    const { fetchMock } = installAudit({ first: { events: [limitChange], nextBefore: null } });
+    const { fetchMock } = installAudit({ "1": { events: [limitChange] } });
     open();
     await screen.findByTestId("audit-row-7");
     const user = userEvent.setup();
@@ -134,24 +148,23 @@ describe("Compliance › Audit log", () => {
     );
   });
 
-  it("Load more asks for the page after the cursor", async () => {
+  it("Paging the log: the next page is read from the server, 51–60 of 60 on page 2 of 2", async () => {
     const { fetchMock } = installAudit({
-      first: { events: [limitChange], nextBefore: 7 },
-      "7": { events: [submitted], nextBefore: null },
+      "1": { events: [limitChange], total: 60 },
+      "2": { events: [submitted], total: 60 },
     });
     open();
     await screen.findByTestId("audit-row-7");
-    await userEvent.setup().click(screen.getByRole("button", { name: m.loadMore }));
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent("Page 1 of 2");
+    await userEvent.setup().click(screen.getByRole("button", { name: messages.table.next }));
     expect(await screen.findByTestId("audit-row-6")).toBeInTheDocument();
-    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain("/api/audit-events?before=7");
-    expect(screen.queryByRole("button", { name: m.loadMore })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain("/api/audit-events?page=2");
+    expect(screen.getByTestId("pagination-range")).toHaveTextContent("51–60 of 60");
+    expect(screen.getByTestId("pagination-page")).toHaveTextContent("Page 2 of 2");
   });
 
   it("shows where the chain breaks", async () => {
-    installAudit(
-      { first: { events: [limitChange], nextBefore: null } },
-      { intact: false, count: 7, brokenAt: 4 },
-    );
+    installAudit({ "1": { events: [limitChange] } }, { intact: false, count: 7, brokenAt: 4 });
     open();
     expect(await screen.findByTestId("audit-chain")).toHaveTextContent("Chain broken at #4");
   });

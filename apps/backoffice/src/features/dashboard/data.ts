@@ -6,7 +6,7 @@ import { applicationsKeys } from "@/features/applications/api";
 import { getApplications, getNextSteps } from "@/features/applications/data";
 import { auditKeys } from "@/features/audit/api";
 import { getChainStatus, getFirstAuditPage } from "@/features/audit/data";
-import { noFilters, type AuditPage } from "@/features/audit/types";
+import { AUDIT_PAGE_SIZE, noFilters } from "@/features/audit/types";
 import { defaultPeriod, previousPeriod, reportsKeys } from "@/features/reports/api";
 import { getFunnel } from "@/features/reports/data";
 import { simulatedServicesKeys } from "@/features/simulated-services/api";
@@ -49,11 +49,9 @@ export async function prefetchDashboard(queryClient: QueryClient, session: Sessi
       ? Promise.all([
           queryClient.prefetchQuery({ queryKey: auditKeys.chain(), queryFn: getChainStatus }),
           // The audit log's first page, under its key: the latest activity on the Dashboard.
-          queryClient.prefetchInfiniteQuery({
-            queryKey: auditKeys.list(noFilters),
+          queryClient.prefetchQuery({
+            queryKey: auditKeys.list(noFilters, 1, AUDIT_PAGE_SIZE),
             queryFn: getFirstAuditPage,
-            initialPageParam: null as number | null,
-            getNextPageParam: (last: AuditPage) => last.nextBefore,
           }),
         ])
       : null,

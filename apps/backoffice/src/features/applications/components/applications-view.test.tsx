@@ -6,18 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../../messages/en.json";
 import { renderWithProviders, sessions } from "../../../test/render";
 import { installFakeApplicationsApi } from "../test-api";
+import { navigation } from "@/test/navigation";
 import { ApplicationsView } from "./applications-view";
 import { NewApplicationProvider } from "./new-application-provider";
 
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => import("@/test/navigation").then((m) => m.navigationModule));
+const router = navigation;
 
 const m = messages.applications;
 
-beforeEach(() => {
-  router.push.mockClear();
-  router.replace.mockClear();
-});
+beforeEach(() => navigation.reset("/applications"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Applications list", () => {
