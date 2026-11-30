@@ -145,6 +145,10 @@ pnpm lint         # ESLint + Prettier
 pnpm typecheck    # TypeScript
 ```
 
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, types and unit tests, the API end-to-end
+tests and the browser tests on every push to `main` and every pull request, each database suite
+against its own Postgres.
+
 | Area                                                | Where                                                                                                                             |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Decision rules (approve / refer / decline), outages | `packages/base/src/decisioning/decide.spec.ts`, `apps/api/test/decisioning.e2e-spec.ts`, `apps/api/test/applications.e2e-spec.ts` |

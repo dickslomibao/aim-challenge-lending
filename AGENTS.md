@@ -66,6 +66,7 @@ docs/
 | Reusable UI component (button, table, dialog...) | `packages/ui/src/components/` via shadcn CLI |
 | Theme tokens, Tailwind setup | `packages/ui/src/styles/globals.css` |
 | Behavior spec | `openspec/specs/<capability>/spec.md` (flat, never nested) |
+| CI (GitHub Actions) | `.github/workflows/ci.yml`: on pushes to `main` and pull requests (skips changes to Markdown, `docs/` and `openspec/` only), three jobs: lint + types + unit tests, API e2e tests, browser tests; the two database jobs each get their own Postgres 16 service; a failed browser run uploads the Playwright report |
 | Binding decision | `docs/adr/NNN-<decision>.md` |
 
 ## Dependency direction
@@ -178,6 +179,7 @@ docs/
 | One app | `pnpm --filter @whitebank/api dev` |
 | Build / test / lint / types | `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck` |
 | Validate a change | `pnpm exec openspec validate <id>` |
+| CI | GitHub Actions runs the same commands on every push to `main` and every pull request (`.github/workflows/ci.yml`); run it by hand from the Actions tab (workflow_dispatch) |
 
 Tests: Jest in `apps/api` (unit; e2e against Postgres in `test/`), Vitest in `apps/backoffice` (logic in node; components with
 Testing Library: add `// @vitest-environment jsdom` and render via `src/test/render.tsx`), Playwright in
