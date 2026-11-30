@@ -84,18 +84,20 @@ export class SimulatedCoreBooking
     });
   }
 
+  /** One summary row for the accounts, not one row each: the list grows with every booking. */
   describe() {
-    const opened = [...this.accounts.values()].map((a) => ({
-      subject: a.accountNumber,
-      response: `₱${a.amount} over ${a.tenorMonths} months for customer ${a.customerId}`,
-    }));
+    const opened = this.accounts.size;
+    const latest = `LN-${String(this.nextAccount() - 1).padStart(8, '0')}`;
     return [
       {
         subject: 'Any booking',
         response:
           "Opens a loan account and disburses; a repeated booking key returns the first result. Keeps each account's add-on repayment schedule.",
       },
-      ...opened,
+      {
+        subject: 'Accounts opened',
+        response: opened === 0 ? 'None yet' : `${opened} (latest ${latest})`,
+      },
     ];
   }
 

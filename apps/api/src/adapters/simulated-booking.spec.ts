@@ -92,6 +92,26 @@ describe('SimulatedCoreBooking', () => {
   });
 });
 
+describe('SimulatedCoreBooking seeded responses', () => {
+  it('summarises the opened accounts in one row instead of listing each', async () => {
+    const core = new SimulatedCoreBooking();
+    core.mode = 'ok';
+    expect(core.describe()).toContainEqual({
+      subject: 'Accounts opened',
+      response: 'None yet',
+    });
+    await core.openLoanAccount(open);
+    await core.openLoanAccount({ ...open, key: 'booking-2' });
+    await core.openLoanAccount(open);
+    const rows = core.describe();
+    expect(rows.map((r) => r.subject)).toEqual([
+      'Any booking',
+      'Accounts opened',
+    ]);
+    expect(rows[1].response).toBe('2 (latest LN-00000002)');
+  });
+});
+
 describe('SimulatedCoreBooking schedule', () => {
   it('keeps the schedule of an account it opened, from the first booking day on a retry', async () => {
     const core = new SimulatedCoreBooking();
