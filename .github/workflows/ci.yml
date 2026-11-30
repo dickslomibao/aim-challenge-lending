@@ -1,5 +1,6 @@
 # CI: lint, types and unit tests; API end-to-end tests; browser tests (Playwright).
 # Each database job gets its own Postgres, so the API and browser suites never share data.
+# Runners are pinned to Ubuntu 24.04: Playwright 1.56 has no Chromium build for newer images.
 name: CI
 
 on:
@@ -24,7 +25,7 @@ env:
 jobs:
   checks:
     name: Lint, types and unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +44,7 @@ jobs:
 
   api-e2e:
     name: API end-to-end tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -74,7 +75,7 @@ jobs:
 
   browser:
     name: Browser tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
