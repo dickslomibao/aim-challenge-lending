@@ -16,3 +16,6 @@ docs/challenge-instructions
 test-results/
 playwright-report/
 apps/backoffice/e2e/.auth/
+
+# Vercel CLI (deploy workflow)
+.vercel/

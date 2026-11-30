@@ -66,6 +66,7 @@ docs/
 | Reusable UI component (button, table, dialog...) | `packages/ui/src/components/` via shadcn CLI |
 | Theme tokens, Tailwind setup | `packages/ui/src/styles/globals.css` |
 | Behavior spec | `openspec/specs/<capability>/spec.md` (flat, never nested) |
+| Deployment (Render API, Vercel backoffice) | `render.yaml` (API web service and its Postgres; `autoDeploy: false`; migrations and the idempotent seed run on start), `apps/backoffice/vercel.json` (Git deploys off), `.github/workflows/deploy.yml` (after CI passes on `main`: Render deploy hook for the tested commit, wait for live and `/health`, then `vercel pull/build/deploy --prebuilt --prod`); setup steps in the README › Deployment |
 | CI (GitHub Actions) | `.github/workflows/ci.yml`: on pushes to `main` and pull requests (skips changes to Markdown, `docs/` and `openspec/` only), three jobs: lint + types + unit tests, API e2e tests, browser tests; the two database jobs each get their own Postgres 16 service; a failed browser run uploads the Playwright report |
 | Binding decision | `docs/adr/NNN-<decision>.md` |
 

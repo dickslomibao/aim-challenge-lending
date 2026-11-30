@@ -177,6 +177,45 @@ and a trace in the HTML report (`pnpm --filter @whitebank/backoffice exec playwr
 
 ---
 
+## Deployment
+
+The API runs on **Render** and the backoffice on **Vercel**. `.github/workflows/deploy.yml` runs
+after CI passes on `main`: it deploys the API commit CI tested to Render, waits until it is live
+and `/health` answers, then builds and deploys the backoffice to Vercel. Neither host deploys on
+its own (`autoDeploy: false` in `render.yaml`, Git deploys off in `apps/backoffice/vercel.json`), so
+an untested commit never goes out. You can also run it from the Actions tab.
+
+**One-time setup**
+
+1. **Render:** New › Blueprint, pick this repository. It creates the `whitebank-lending-api` web
+   service and the `whitebank-lending-db` Postgres from `render.yaml` and generates `AUTH_SECRET`.
+   Set the two values it asks for: `WEB_ORIGIN` (the Vercel URL) and `INTERNAL_PROXY_SECRET`
+   (`openssl rand -hex 32`). In the service's settings, copy the **Deploy Hook** URL.
+2. **Vercel:** add a project from this repository with **Root Directory** `apps/backoffice`, and set
+   its environment variables for Production: `API_URL` (the Render URL),
+   `INTERNAL_PROXY_SECRET` (the same value as on Render), `DEMO_LOGIN=on` and
+   `DEMO_LOGIN_PASSWORD=12345678`. Create a token (Account Settings › Tokens), and read the org and
+   project ids from the project's settings (or `vercel link`, then `.vercel/project.json`).
+3. **GitHub** (Settings › Secrets and variables › Actions):
+
+| Kind     | Name                     | Value                                                             |
+| -------- | ------------------------ | ----------------------------------------------------------------- |
+| Secret   | `RENDER_DEPLOY_HOOK_URL` | Render's deploy hook URL                                          |
+| Secret   | `VERCEL_TOKEN`           | Vercel token                                                      |
+| Secret   | `VERCEL_ORG_ID`          | Vercel team or user id                                            |
+| Secret   | `VERCEL_PROJECT_ID`      | Vercel project id                                                 |
+| Variable | `API_URL`                | The Render URL, e.g. `https://whitebank-lending-api.onrender.com` |
+| Secret   | `RENDER_API_KEY`         | Optional: lets the workflow wait for "live"                       |
+| Variable | `RENDER_SERVICE_ID`      | Optional, with the key: the `srv-…` id                            |
+
+Until these exist, the Deploy workflow stops at its first step and names what is missing.
+
+**Free-plan limits:** a free Render service sleeps after about 15 minutes without traffic, so the
+first request after that takes up to a minute; the free Render Postgres expires after 30 days.
+Simulator modes live in the API's memory, so they reset to Working when the service restarts.
+
+---
+
 ## Configuration
 
 All variables are documented in [`apps/api/.env.example`](apps/api/.env.example) and
