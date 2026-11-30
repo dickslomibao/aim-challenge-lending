@@ -12,6 +12,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test:e2e": "turbo test:e2e",
+    "test:ui": "pnpm --filter @whitebank/backoffice test:ui",
     "db:setup": "pnpm --filter @whitebank/api db:setup"
   },
   "devDependencies": {

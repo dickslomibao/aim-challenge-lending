@@ -140,6 +140,7 @@ is audited.
 ```bash
 pnpm test         # unit tests in every workspace
 pnpm test:e2e     # API end-to-end tests against TEST_DATABASE_URL (wiped each run)
+pnpm test:ui      # browser tests (Playwright): F1, F2, failures, referrals, roles, form
 pnpm lint         # ESLint + Prettier
 pnpm typecheck    # TypeScript
 ```
@@ -153,6 +154,22 @@ pnpm typecheck    # TypeScript
 | Duplicate booking, safe retry                       | `apps/api/test/booking.e2e-spec.ts`, `apps/api/src/adapters/simulated-booking.spec.ts`                                            |
 | Exact money, schedule reconciliation                | `apps/api/src/adapters/repayment-schedule.spec.ts`, `apps/api/test/schedule.e2e-spec.ts`                                          |
 | Audit coverage and hash chain                       | `apps/api/test/audit.e2e-spec.ts`, `apps/api/test/audit-coverage.e2e-spec.ts`                                                     |
+| Every journey in the browser, as the seeded staff   | `apps/backoffice/e2e/` (Playwright)                                                                                               |
+
+### Browser tests
+
+`pnpm test:ui` drives the staff app in Chromium as the seeded users (36 tests): F1 and F2 end to
+end; the decision record; the bureau outage, the core booking timeout and outage with their safe
+retries, and the e-signature retry; every referral outcome (override reasons, counter-offer
+limits, decline, return to the officer and a second round, decline recommendation); role
+navigation, maker-checker and read-only compliance; the audit log of a journey with its chain
+verified; and form validation. Add `--headed` or `--ui` to watch.
+
+It starts its own API (port 3996) and backoffice (port 3901) against `whitebank_lending_test`,
+which it resets and seeds first, so a running `pnpm dev` and its data are never touched. Install
+Chromium once with `pnpm --filter @whitebank/backoffice exec playwright install chromium`, and
+build first (`pnpm build`) if `pnpm dev` isn't running. A failed test keeps a screenshot, a video
+and a trace in the HTML report (`pnpm --filter @whitebank/backoffice exec playwright show-report`).
 
 ---
 

@@ -61,6 +61,7 @@ docs/
 | Feature UI (types, form schema, data loader, actions, components, tests) | `apps/backoffice/src/features/<feature>/` |
 | Page that renders a feature | `apps/backoffice/src/app/(shell)/<route>/page.tsx`: load data, render the feature view; add a `loading.tsx` beside it re-exporting `PageLoading` from `src/components/page-loading.tsx` (cacheComponents needs a Suspense boundary per page) |
 | Component used by the backoffice only | `apps/backoffice/src/components/` |
+| Browser test (Playwright) for a staff journey | `apps/backoffice/e2e/<journey>.spec.ts`; helpers in `e2e/fixtures.ts` (`as(user)`, `submitApplication`, `openCase`, `recommend`, `decide`, `switchSimulator`, `expectStatus`), staff in `e2e/staff.ts`, ports and database in `e2e/stack.ts`; one test per `browser-tests` scenario |
 | Work list paging, search and filters | `src/lib/table/list-view.ts` (plain, server-safe: `readListView`, `paramsOf`, `toSearchParams` for the pages' prefetch; never `"use client"`), `src/lib/table/use-list-params.ts` (client hook `useListParams`: the view in the URL, debounced search, page reset), `src/components/data-table-pagination.tsx` (the bar), `src/components/table-toolbar.tsx` (search, `FilterSelect`, `DateRangeFilter`, empty and no-match rows); the server pages and filters (`GET /applications`, `GET /users`, `GET /audit-events` with `page`/`pageSize`); Products and stalled cases page in the browser (`pageOf`) with their state in the URL; Dashboard tables excepted |
 | Reusable UI component (button, table, dialog...) | `packages/ui/src/components/` via shadcn CLI |
 | Theme tokens, Tailwind setup | `packages/ui/src/styles/globals.css` |
@@ -173,12 +174,20 @@ docs/
 | Database | `pnpm --filter @whitebank/api db:migrate` / `db:revert` / `db:seed` (seed is idempotent) |
 | Demo history | `pnpm --filter @whitebank/api db:demo-history`: ~40 synthetic applications over the last 60 days via the real API (uses the running API, or starts one in-process; simulators must be Working; runs once) |
 | API e2e tests | `pnpm test:e2e` (uses `TEST_DATABASE_URL`; wipes that DB each run) |
+| Browser tests | `pnpm test:ui` (headless), `pnpm test:ui --headed` or `--ui` to watch, `pnpm test:ui <file>` for one spec. First time: `pnpm --filter @whitebank/backoffice exec playwright install chromium`. Needs `apps/api/dist` and `packages/base/dist` built (`pnpm build`, or `pnpm dev` running). Report: `pnpm --filter @whitebank/backoffice exec playwright show-report` |
 | One app | `pnpm --filter @whitebank/api dev` |
 | Build / test / lint / types | `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck` |
 | Validate a change | `pnpm exec openspec validate <id>` |
 
 Tests: Jest in `apps/api` (unit; e2e against Postgres in `test/`), Vitest in `apps/backoffice` (logic in node; components with
-Testing Library: add `// @vitest-environment jsdom` and render via `src/test/render.tsx`).
+Testing Library: add `// @vitest-environment jsdom` and render via `src/test/render.tsx`), Playwright in
+`apps/backoffice/e2e/` (browser journeys as the seeded staff).
+Browser tests run on their own stack and never touch the developer's: the API from `dist/main.js` on 3996 and a
+production build of the backoffice on 3901 (`NEXT_DIST_DIR=.next-e2e`, never `.next`), against
+`whitebank_lending_test`, which `e2e/reset-db.ts` resets and seeds first (it refuses a name not ending in `_test` and
+stops if 3996 or 3901 is taken; `e2e/guards.test.ts` tests both refusals with Node's test runner on every run). Run them serially (one worker; simulator modes are global) and never at the same
+time as `pnpm test:e2e`, which uses the same database. Assert statuses, reason codes and money, not scores or dates
+(the real clock is used).
 `packages/core` and `packages/base` have Jest unit tests (`src/**/*.spec.ts`).
 Lint and formatting: ESLint and Prettier in every app and package (`pnpm lint`; format one
 workspace with `pnpm --filter <name> format`).
