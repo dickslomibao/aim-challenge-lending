@@ -27,11 +27,28 @@ WhiteBank's identity module is integrated, and safe handling of peso amounts.
   the demo). SSO/MFA via the WhiteBank identity module (PRD LND-PLT-001) is out of MVP scope.
 - R4: Endpoints declare a permission key with `@RequirePermission(...)`; the guard checks keys,
   never role names. No permission → 403 `forbidden`.
-- R6: Swagger (`/docs`) is a local development tool: mounted only with `SWAGGER_ENABLED=true` and
-  never when `NODE_ENV=production`, because it pre-fills the demo sign-in.
 - R5: Money is a decimal string in JSON (`"1000000.00"`), `numeric(15,2)` in PostgreSQL and
   decimal.js in code. Never a JavaScript float.
+- R6: Swagger (`/docs`) is a local development tool: mounted only with `SWAGGER_ENABLED=true` and
+  never when `NODE_ENV=production`, because it pre-fills the demo sign-in.
 
 ## Consequences
 Easier: one error shape everywhere; moving to SSO later replaces sign-in and the token
 resolver only. Harder: every client must parse problem details and decimal strings.
+
+## Alternatives considered
+- **Ad-hoc error bodies, or Nest's default `{ statusCode, message }`.** No stable code to
+  translate, and validation messages would leak English server text into the UI.
+- **Server sessions in a store (e.g. Redis) instead of a JWT.** Easy to revoke, but it adds a store.
+  Here the guard re-resolves the user on every request, so deactivation still takes effect
+  immediately while the token stays stateless.
+- **Checking role names in guards.** Simpler at first, but every new or edited role would need code.
+  Permission keys let the tenant admin compose roles.
+- **Money as `number` or integer centavos in JSON.** `number` loses precision, and centavos would
+  need conversion at every boundary. Decimal strings keep one exact representation (see ADR-006).
+
+## Revisit when
+- WhiteBank's identity module (SSO/MFA, PRD LND-PLT-001) is available: replace R3's sign-in and
+  the token resolver, and keep R4.
+- Tokens must be revocable before expiry (e.g. a stolen session): add a server-side deny list or
+  short-lived tokens with refresh.
